@@ -1,0 +1,17 @@
+{
+  "name": "moviesync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Watch local movies together with VLC on macOS",
+  "engines": { "node": ">=22" },
+  "bin": { "moviesync": "bin/moviesync.js" },
+  "scripts": {
+    "start": "node src/server.js",
+    "watch": "node bin/moviesync.js",
+    "test": "node --test",
+    "test:vlc": "node scripts/smoke-vlc.js",
+    "check": "node --check src/server.js && node --check src/agent.js && node --check src/sync.js && node --check src/vlc.js && node --check bin/moviesync.js"
+  },
+  "dependencies": { "ws": "^8.18.3" }
+}
