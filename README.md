@@ -1,107 +1,104 @@
 # MovieSync
 
-Watch the same local movie together in VLC on two Macs. Play, pause, and seek in either VLC window; a small WebSocket relay keeps both copies in sync. Video and audio stay on your Macs.
+A private movie-night app for two Macs. Each person installs **MovieSync only**, adds the same movie to `~/Movies/moviesync`, selects it, and clicks **Watch together**. VLC is included inside the app. No server settings, secrets, invitations, or Terminal commands appear in the client.
 
-Requires **macOS, Node.js 22.9+ and VLC 3** installed at `/Applications/VLC.app`. VLC 4 is not yet verified. Both viewers need the same movie release. No browser player or mpv adapter is included.
+The client is preconfigured when you build it. The separate, lightweight Railway service passes timing messages; movies and audio stay on each Mac.
 
-## Quick start
+## Deploy your server
 
-On both Macs, copy this project and install its dependency:
+1. Deploy this repository as a Railway service. `railway.json` selects the Dockerfile, `/health`, and the start command.
+2. Set `ROOM_SECRET` to a long random value, for example one generated with `openssl rand -hex 32`.
+3. Generate a public domain. Keep the service at **one replica**, since rooms are in memory.
+4. Visit `https://YOUR-SERVICE.up.railway.app/health` to check that it returns `{"ok":true}`.
 
-```sh
-npm install
-cp .env.example .env
-```
+The server uses Node and one runtime dependency, `ws`. Its Docker image installs production dependencies only and copies only `src` and package metadata. Electron, VLC, local secrets, and desktop assets do not go into the server image. No database, video storage, or TCP proxy is needed. It binds to Railway's `PORT` on `0.0.0.0`.
 
-This workspace already has a local `.env` with a random secret, so you can run the local trial immediately. For a fresh copy, generate a secret once and put the **same value** in `ROOM_SECRET` in both `.env` files and on the relay:
+## Build your private client
 
-```sh
-openssl rand -hex 32
-```
-
-For a local trial, run the relay in one terminal:
+On your development Mac, use Node.js 22.9+, then:
 
 ```sh
-npm start
+npm ci
+cp client.config.example.json client.config.json
 ```
 
-On each Mac, place the movie in the dedicated folder **`~/Movies/moviesync`** (Finder → Home → Movies → moviesync). The launcher creates this folder if needed. You can also create it before copying your movies:
+Edit **your private `client.config.json`**:
+
+```json
+{
+  "server": "wss://YOUR-SERVICE.up.railway.app",
+  "room": "movie-night",
+  "secret": "THE_SAME_ROOM_SECRET_SET_ON_RAILWAY"
+}
+```
+
+Then build:
 
 ```sh
-mkdir -p ~/Movies/moviesync
+npm run dist:mac
 ```
 
-Then launch a viewer in another terminal using its filename:
+Give your partner `dist/MovieSync-0.2.0-arm64.dmg`. Both of you can use the same installer. Open it and drag MovieSync into Applications. A ZIP is also produced. This build is for Apple Silicon Macs; for Intel, run `npm run dist:mac:intel`.
 
-Filenames and subfolder paths resolve inside `~/Movies/moviesync`. Absolute paths inside that folder also work; paths and symlinks pointing outside it are rejected. MovieSync does not move existing movie files.
+`client.config.json` is ignored by Git. The build embeds its validated contents in the app's resources and bundles the full VLC app. It downloads official VLC 3.0.24 from VideoLAN, verifies its SHA-256 checksum and code signature, and caches it in a temporary build cache. VLC's original signature is preserved. It refuses missing or placeholder connection settings. Neither the server address nor secret crosses into the UI, and the installed app cannot be redirected through environment variables or UI requests. No `.env` or saved connection settings are needed on either recipient's Mac.
+
+Keep the installer private: credentials embedded in an app can be extracted by someone who possesses it. If you rotate the Railway secret or change its domain, rebuild and replace the app on both Macs.
+
+You can set `MOVIESYNC_CLIENT_CONFIG` to use a different private build configuration and `MOVIESYNC_VLC_APP` to choose the VLC bundle to package. Only development/build tools read these overrides; installed clients use their embedded configuration and bundled VLC.
+
+## Use the app
+
+1. Click **Add movies** to open `~/Movies/moviesync`, then put your movie there. Your partner needs the same release in their own folder.
+2. Select the movie and click **Watch together**.
+3. Wait for **You’re both here**, then use the movie player's play/pause/seek controls normally.
+4. Click **Leave movie night** to close your player. Closing MovieSync also leaves and closes its player.
+
+The app remembers your last movie. It refreshes the movie list when you return from Finder. Nested movie folders work; paths and symlinks pointing outside the dedicated folder are rejected. File-size or duration mismatches show a simple warning.
+
+## Preview before Railway is ready
 
 ```sh
-npm run watch -- --file "movie.mkv" --room movie-night
+npm run desktop      # source development; uses private config or local .env
+npm run preview:mac  # builds a clearly named UI preview with VLC included
 ```
 
-For two viewers on different networks, deploy the relay to Railway below, then run this on **each Mac**, with the same movie release in that Mac's `~/Movies/moviesync` folder:
+The preview contains no connection credentials. It opens the simplified UI with Watch disabled and cannot connect. It is for reviewing the app, not sharing as a working release. Once your Railway service is ready, fill in the private configuration and use `npm run dist:mac`.
 
-```sh
-npm run watch -- --file "movie.mkv" --room movie-night --server wss://YOUR-SERVICE.up.railway.app
-```
+The `.app` is built and signed in a temporary directory, then exported as DMG/ZIP archives. This avoids File Provider-managed Documents folders adding metadata that breaks signing on loose app bundles. Install from the DMG into Applications.
 
-VLC opens paused in a dedicated instance. Once the terminal says both viewers are connected, press play in either VLC. Use VLC normally for pause and seek. `Ctrl+C` leaves the room and closes the VLC instance MovieSync launched. Closing that VLC window also ends its agent. The movie continues locally if the relay temporarily disconnects; rejoining restores the relay's current position.
+Builds use local ad hoc signing by default. For smoother installation of downloaded copies, a release still needs Developer ID signing and Apple notarization. Override the signing identity and provide notarization credentials through your build environment; see [Apple's distribution guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/).
 
-No inbound firewall rules or port forwarding are needed on either Mac. Remote relay connections require `wss://`. Local development uses `ws://localhost:3000`.
+VLC's application, credits, notices, license text, and upstream source links are preserved/included. When redistributing a packaged build, provide the matching VLC and dependency sources as required by its license; see `desktop/third-party/VLC-NOTICES.txt`. MovieSync controls VLC as a separate process over loopback HTTP.
 
-## Railway
-
-1. Push this project to your GitHub repository, then create a Railway service from that repository.
-2. Set `ROOM_SECRET` to your generated secret in the service's variables.
-3. Generate a public domain in the service's Networking settings.
-4. Use that domain with `wss://` in the viewer command on both Macs.
-
-`railway.json` sets `npm start` and `/health`. The server listens on Railway's `PORT` on `0.0.0.0`. Use **one replica**: room state is in memory. Deployments/restarts clear rooms; the first viewer to rejoin establishes a new state. No TCP proxy or database is required for this WebSocket relay.
-
-Reference: [Railway WebSocket deployment guide](https://railway.com/guides/socketio) and [health checks](https://docs.railway.com/deployments/healthchecks).
-
-## Configuration
-
-| Setting | Purpose |
-| --- | --- |
-| `ROOM_SECRET` | Required relay/agent secret, at least 16 characters |
-| `PORT` | Relay port, defaults to `3000` |
-| `MOVIESYNC_SERVER` | Agent default server, defaults to `ws://localhost:3000` |
-| `MOVIESYNC_ROOM` | Default room code |
-| `--file` | Required filename relative to `~/Movies/moviesync`; subfolders allowed |
-| `--room` | Overrides default room, up to 64 letters, numbers, `_` or `-` |
-| `--server` | Overrides default server URL |
-| `--vlc` | Custom path to the VLC executable |
-
-Both commands load `.env` from the current directory. Existing environment variables take precedence. Keep the secret out of your repository; `.env` is ignored. Share it with your viewing partner privately. Anyone with the secret and room code can control that room. Room codes separate sessions; each room allows two viewers.
-
-## How sync works
-
-- The first viewer seeds the room; later viewers apply its current state.
-- The agent polls VLC every 300ms and detects play/pause changes and position jumps over 1.5 seconds.
-- Controls carry the last observed room revision. If controls overlap, the first accepted update wins and the other viewer resyncs.
-- Timestamped ping/pong estimates the server clock offset. Room snapshots arrive every two seconds.
-- Drift over one second triggers a seek. Drift between 0.2 and 1 second nudges the playback rate to 0.97 or 1.03; it returns to 1 when aligned.
-- A one-second suppression window and serialized VLC commands prevent feedback loops. Controls during this settling window can be overridden; wait a moment after a remote seek before seeking again.
-- File size and duration mismatches warn both viewers. This is a heuristic, not a content hash: matching values do not guarantee identical cuts.
-- Disconnected clients retry with exponential backoff. Empty rooms expire after 30 minutes. A newly created room starts from the first joining viewer's state.
-
-The VLC adapter uses loopback HTTP, a random password and a dynamically chosen port. Its commands follow [VLC's HTTP interface documentation](https://github.com/videolan/vlc/blob/master/share/lua/http/requests/README.txt). Use a single movie per session; restart the agent to switch files. Playback speed is managed by MovieSync and returns to 1 on disconnect. Volume, subtitles and fullscreen stay local.
-
-## Development
+## Development checks
 
 ```sh
 npm test
 npm run check
-npm run watch -- --help
+npm run test:desktop
+npm run test:desktop:vlc
 ```
 
-Tests cover authentication, room isolation, two-viewer limits, control ordering, rejoin state, mismatch warnings, clock offset, drift correction and echo suppression. Automated tests use simulated players and a real local WebSocket relay.
+The last command opens two players using a generated test movie, verifies joining with no setup, checks play/pause/seek sync, and leaves. It requires `ffmpeg`, uses a temporary profile and test configuration, and deletes its generated movie afterward. Existing movies are never opened by tests. Screenshots are written to ignored `artifacts/`.
 
-Optional real VLC integration test (opens two VLC windows; requires `ffmpeg`):
+For a packaged integration test, build with an explicit localhost test configuration and pass the extracted app's executable in `MOVIESYNC_APP_BINARY`. Packaged tests only accept a localhost test build; they never connect to your actual deployed room.
+
+## Existing CLI and rollback
+
+The CLI and server still work for development:
 
 ```sh
-npm run test:vlc
+cp .env.example .env  # fresh checkout only; set ROOM_SECRET
+npm start
+npm run watch -- --file "movie.mkv"
 ```
 
-This generates a temporary synthetic clip, checks play/pause/seek synchronization between two VLC instances through the relay, then closes both and removes the clip. It does not open your movies.
+The pre-Electron CLI checkpoint is Git commit **`2d5564c`**. To use it without disturbing current changes:
+
+```sh
+git worktree add ../moviesync-cli 2d5564c
+cd ../moviesync-cli
+npm ci
+```
+
+Copy your local `.env` privately into that checkout if needed; secrets are absent from the commit.

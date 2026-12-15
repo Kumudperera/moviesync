@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>MovieSync</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <div class="titlebar">MovieSync</div>
+  <main>
+    <nav class="navigation" aria-label="Main navigation">
+      <a class="wordmark" href="#">MOVIESYNC</a>
+      <a class="nav-link" href="#library">My library</a>
+      <span class="profile" aria-label="Private movie night"><span aria-hidden="true">▰</span> Movie night</span>
+    </nav>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <header class="hero">
+      <div class="hero-art" aria-hidden="true"><div class="orbit"></div><div class="beam"></div></div>
+      <div class="hero-content">
+        <p class="eyebrow"><span class="brand-mark">M</span> BETTER TOGETHER</p>
+        <h1 id="featured-title">Your next<br>movie night.</h1>
+        <p id="featured-description" class="hero-description">Your favorite movies. Your favorite person.<br>Pick something to watch and we’ll keep you in sync.</p>
+        <div class="hero-actions">
+          <button id="join" type="button" class="primary" disabled><span aria-hidden="true">▶</span> Watch together</button>
+          <button id="leave" type="button" class="primary secondary" hidden>Leave movie night</button>
+          <button id="open-folder" class="secondary add-button" type="button"><span aria-hidden="true">＋</span> Add movies</button>
+        </div>
+        <p class="hero-note">Same movie on both Macs. One shared moment.</p>
+      </div>
+    </header>
+    <section class="library" id="library" aria-label="Choose a movie">
+      <div class="library-heading"><h2>My library <span id="movie-count"></span></h2><button id="refresh" type="button" class="text-button"><span aria-hidden="true">↻</span> Refresh</button></div>
+      <div id="movie-list" class="movie-list" role="group" aria-label="Movies"></div>
+      <div id="empty" class="empty" hidden><span class="empty-icon" aria-hidden="true">＋</span><div><h3>A great night starts with a movie.</h3><p>Click Add movies, then put your movie in the folder that opens.<br>Make sure your partner has the same copy.</p></div></div>
+      <p class="library-hint">Choose a movie, then press Watch together.</p>
+    </section>
+    <section class="together" aria-label="Movie night status"><div class="session-copy"><div id="status" class="status" role="status" data-phase="idle"><span class="dot"></span><span id="status-label">Ready when you are</span></div><p id="session-detail">Your movie opens in its own window.</p><p id="playback" hidden></p></div><span class="session-badge">WATCH TOGETHER</span></section>
+    <div id="mismatch" class="notice" role="alert" hidden></div>
+    <footer><span>Your movies stay on your Mac.</span><span id="version">MovieSync</span></footer>
+  </main>
+</body>
+</html>

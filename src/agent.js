@@ -2,9 +2,10 @@ import { WebSocket } from 'ws';
 import { setTimeout as delay } from 'node:timers/promises';
 import { SyncEngine } from './sync.js';
 
-export async function runAgent({ url, room, secret, player, media, signal, log = console.log }) {
+export async function runAgent({ url, room, secret, player, media, signal, log = console.log, onEvent = () => {} }) {
   let retries = 0;
   while (!signal.aborted) {
+    onEvent({ type: 'connecting' });
     let fatal;
     const ws = new WebSocket(url, { maxPayload: 8192, handshakeTimeout: 10_000 });
     const engine = new SyncEngine({ player, log, send: (message) => {
@@ -36,6 +37,7 @@ export async function runAgent({ url, room, secret, player, media, signal, log =
         const message = JSON.parse(raw.toString());
         if (message.type === 'joined') {
           joined = true; retries = 0;
+          onEvent({ type: 'joined', room });
           log(`Joined ${room}. Use VLC to play, pause, or seek. Ctrl+C leaves the room.`);
           const ping = () => {
             if (Date.now() - lastPong > 15_000) return ws.terminate();
@@ -48,16 +50,21 @@ export async function runAgent({ url, room, secret, player, media, signal, log =
           pendingState = message.state;
           if (message.peers !== peers) {
             peers = message.peers;
+            onEvent({ type: 'peers', count: peers });
             log(peers === 2 ? 'Both viewers are connected.' : 'Waiting for the other viewer…');
           }
-        } else if (message.type === 'warning') log(`Warning: ${message.message}`);
+        } else if (message.type === 'warning') {
+          log(`Warning: ${message.message}`);
+          onEvent({ type: 'warning', message: message.message });
+        }
       } catch { ws.close(4002, 'Invalid relay response'); }
     });
     try {
       while (!signal.aborted && ws.readyState !== WebSocket.CLOSED && ws.readyState !== WebSocket.CLOSING) {
         if (joined) {
           if (pendingState) { engine.receive(pendingState); pendingState = null; }
-          await engine.tick();
+          const playback = await engine.tick();
+          onEvent({ type: 'playback', playing: playback.playing, position: playback.position, duration: playback.duration });
         }
         await delay(300, undefined, { signal });
       }
@@ -74,6 +81,7 @@ export async function runAgent({ url, room, secret, player, media, signal, log =
     if (fatal) throw fatal;
     if (signal.aborted) break;
     const backoff = Math.min(10_000, 500 * 2 ** retries++);
+    onEvent({ type: 'disconnected', retryIn: backoff });
     log(`Relay disconnected. Retrying in ${(backoff / 1000).toFixed(1)}s…`);
     await delay(backoff, undefined, { signal }).catch(() => {});
   }

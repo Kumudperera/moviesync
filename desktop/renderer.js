@@ -1,0 +1,89 @@
+const api = window.moviesync;
+const $ = (id) => document.getElementById(id);
+let movies = [];
+let selectedMovie = localStorage.getItem('movie') || '';
+let state = { phase: 'idle' };
+let ready = false;
+let busy = true;
+const active = () => !['idle', 'error'].includes(state.phase);
+function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
+function movieTitle(name) { return name.split('/').pop().replace(/\.[^.]+$/, '').replace(/[._]+/g, ' '); }
+function controls() {
+  $('featured-title').textContent = selectedMovie ? movieTitle(selectedMovie) : 'Your next movie night.';
+  $('featured-description').textContent = selectedMovie
+    ? 'Tonight’s pick. Have your partner choose the same movie, then settle in and watch together.'
+    : 'Your favorite movies. Your favorite person. Pick something to watch and we’ll keep you in sync.';
+  $('join').disabled = busy || active() || !ready || !selectedMovie;
+  $('join').hidden = active(); $('leave').hidden = !active();
+  $('leave').disabled = busy || state.phase === 'stopping';
+  $('leave').textContent = state.phase === 'opening' ? 'Cancel' : state.phase === 'stopping' ? 'Leaving…' : 'Leave movie night';
+  $('refresh').disabled = busy || active();
+  for (const radio of document.querySelectorAll('input[name=movie]')) radio.disabled = busy || active();
+}
+function renderMovies() {
+  const fragment = document.createDocumentFragment();
+  for (const movie of movies) {
+    const label = document.createElement('label'); label.className = 'movie-option';
+    const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'movie'; radio.value = movie.name;
+    radio.checked = selectedMovie === movie.name;
+    radio.addEventListener('change', () => { selectedMovie = movie.name; localStorage.setItem('movie', selectedMovie); controls(); });
+    label.title = movie.name;
+    const art = document.createElement('span'); art.className = 'movie-art'; art.setAttribute('aria-hidden', 'true');
+    const kicker = document.createElement('span'); kicker.className = 'card-kicker';
+    const mark = document.createElement('span'); mark.className = 'card-mark'; mark.textContent = 'M';
+    const kind = document.createElement('span'); kind.textContent = 'YOUR COLLECTION'; kicker.append(mark, kind);
+    const title = document.createElement('span'); title.className = 'card-title'; title.textContent = movieTitle(movie.name);
+    art.append(kicker, title);
+    const caption = document.createElement('span'); caption.className = 'card-caption';
+    const format = document.createElement('span'); format.textContent = `${movie.name.split('.').pop().toUpperCase()} · On your Mac`;
+    const selection = document.createElement('span'); selection.className = 'selection-mark'; selection.setAttribute('aria-hidden', 'true');
+    caption.append(format, selection);
+    radio.setAttribute('aria-label', movie.name);
+    label.append(radio, art, caption); fragment.append(label);
+  }
+  $('movie-list').replaceChildren(fragment); $('empty').hidden = movies.length !== 0;
+  $('movie-count').textContent = movies.length ? `(${movies.length})` : '';
+  controls();
+}
+async function refresh() {
+  movies = await api.listMovies();
+  if (!movies.some((movie) => movie.name === selectedMovie)) selectedMovie = movies.length === 1 ? movies[0].name : '';
+  renderMovies();
+}
+function time(seconds) { const total = Math.max(0, Math.floor(seconds)); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`; }
+function stateChanged(next) {
+  state = next;
+  const labels = { idle: 'Ready when you are', opening: 'Opening your movie…', connecting: 'Getting movie night ready…', waiting: 'Waiting for your partner',
+    connected: 'You’re both here', reconnecting: 'Reconnecting…', stopping: 'Leaving movie night…', error: 'Let’s try that again' };
+  const details = { idle: 'Your movie opens in its own window.', opening: 'We’ll start it paused, ready for you both.', connecting: 'Just a moment.',
+    waiting: 'Ask your partner to open MovieSync and choose their copy.', connected: 'Press play in either player. You’ll stay in sync.',
+    reconnecting: 'We’ll bring you back together automatically.', stopping: 'Closing your movie window.', error: 'Choose your movie and try again.' };
+  $('status').dataset.phase = state.phase; $('status-label').textContent = labels[state.phase] || 'Ready';
+  $('session-detail').textContent = details[state.phase] || '';
+  $('playback').hidden = !state.playback || !active();
+  if (state.playback) $('playback').textContent = `${state.playback.playing ? 'Playing' : 'Paused'} · ${time(state.playback.position)} / ${time(state.playback.duration)}`;
+  $('mismatch').hidden = !state.warning; $('mismatch').textContent = state.warning || '';
+  if (state.error) notice(state.error);
+  controls();
+}
+async function action(work) {
+  if (busy) return;
+  busy = true; controls();
+  try { await work(); } catch (error) { notice(error.message); }
+  finally { busy = false; controls(); }
+}
+$('refresh').addEventListener('click', () => action(refresh));
+$('open-folder').addEventListener('click', () => action(() => api.openMovies()));
+$('join').addEventListener('click', () => action(async () => { notice(''); localStorage.setItem('movie', selectedMovie); await api.start(selectedMovie); }));
+$('leave').addEventListener('click', () => action(() => api.stop()));
+window.addEventListener('focus', () => { if (!active() && !busy) action(refresh); });
+api.onState(stateChanged);
+(async () => {
+  try {
+    const data = await api.init(); ready = data.ready;
+    $('version').textContent = `MovieSync ${data.version}`; stateChanged(data.state);
+    if (!ready) notice('This copy of MovieSync isn’t ready yet. Please ask for an updated app.');
+    await refresh();
+  } catch (error) { notice(error.message); }
+  finally { busy = false; document.body.dataset.loaded = 'true'; controls(); }
+})();

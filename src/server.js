@@ -54,8 +54,14 @@ export function createRelay({ secret, roomTtl = 30 * 60_000, maxRooms = 100 } = 
           let room = rooms.get(msg.room);
           if (!room) {
             if (rooms.size >= maxRooms) return ws.close(4008, 'Server is full');
-            room = { clients: new Set(), state: { playing: msg.initial.playing, position: msg.initial.position, updatedAt: now, setBy: ws.id, revision: 0 }, emptySince: null };
+            room = { clients: new Set(), media: { size: msg.media.size, duration: msg.media.duration }, state: { playing: msg.initial.playing, position: msg.initial.position, updatedAt: now, setBy: ws.id, revision: 0 }, emptySince: null };
             rooms.set(msg.room, room);
+          }
+          // A fixed private room is reused for every movie. A new film must
+          // start from its own initial state rather than the previous film's time.
+          if (room.clients.size === 0 && mediaMismatch(room.media, msg.media)) {
+            room.media = { size: msg.media.size, duration: msg.media.duration };
+            room.state = { playing: msg.initial.playing, position: msg.initial.position, updatedAt: now, setBy: ws.id, revision: room.state.revision + 1 };
           }
           if (room.clients.size >= 2) return ws.close(4009, 'Room already has two viewers');
           clearTimeout(deadline);

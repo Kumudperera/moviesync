@@ -1,17 +1,86 @@
 {
   "name": "moviesync",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Watch local movies together with VLC on macOS",
-  "engines": { "node": ">=22" },
-  "bin": { "moviesync": "bin/moviesync.js" },
+  "main": "desktop/main.js",
+  "author": "MovieSync",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "moviesync": "bin/moviesync.js"
+  },
   "scripts": {
     "start": "node src/server.js",
     "watch": "node bin/moviesync.js",
+    "desktop": "electron .",
+    "icon:mac": "swift scripts/make-icon.swift desktop/icon.icns",
+    "package:mac": "node scripts/build-mac.js dir arm64",
+    "dist:mac": "node scripts/build-mac.js dmg arm64",
+    "dist:mac:intel": "node scripts/build-mac.js dmg x64",
+    "preview:mac": "node scripts/build-mac.js dmg arm64 --preview",
     "test": "node --test",
     "test:vlc": "node scripts/smoke-vlc.js",
-    "check": "node --check src/server.js && node --check src/agent.js && node --check src/sync.js && node --check src/vlc.js && node --check bin/moviesync.js"
+    "test:desktop": "node scripts/smoke-desktop.js",
+    "test:desktop:vlc": "node scripts/smoke-desktop-vlc.js",
+    "check": "node scripts/check.js"
   },
-  "dependencies": { "ws": "^8.18.3" }
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "build": {
+    "appId": "app.moviesync.desktop",
+    "productName": "MovieSync",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**/*",
+      "src/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "afterPack": "scripts/after-pack.cjs",
+    "artifactName": "MovieSync-${version}-${arch}.${ext}",
+    "mac": {
+      "identity": "-",
+      "signIgnore": ["/VLC\\.app($|/)"],
+      "icon": "desktop/icon.icns",
+      "category": "public.app-category.entertainment",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "desktop/entitlements.mac.plist",
+      "entitlementsInherit": "desktop/entitlements.mac.plist",
+      "extendInfo": {
+        "NSHumanReadableCopyright": "MovieSync",
+        "NSLocalNetworkUsageDescription": "MovieSync can connect to a relay on your local network for movie nights."
+      }
+    },
+    "dmg": {
+      "title": "MovieSync",
+      "contents": [
+        {
+          "x": 130,
+          "y": 160,
+          "type": "file"
+        },
+        {
+          "x": 410,
+          "y": 160,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "playwright": "^1.66.0"
+  },
+  "overrides": {
+    "tar": "^8.0.2"
+  }
 }

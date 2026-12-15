@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir, homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { _electron as electron } from 'playwright';
+import { createRelay } from '../src/server.js';
+import { launchVlc } from '../src/vlc.js';
+import { runAgent } from '../src/agent.js';
+
+const profile = await mkdtemp(join(tmpdir(), 'moviesync-desktop-vlc-'));
+const movieName = `MovieSync test ${randomUUID()}.mp4`;
+const movie = join(homedir(), 'Movies', 'moviesync', movieName);
+const controller = new AbortController();
+let application; let relay; let peer; let peerTask;
+try {
+  await mkdir(dirname(movie), { recursive: true });
+  await promisify(execFile)('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=320x180:r=24',
+    '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', '60', '-c:v', 'mpeg4', '-c:a', 'aac', '-shortest', '-y', movie]);
+  let connection = { server: '', secret: 'desktop-smoke-private-secret', room: 'movie-night' };
+  let port = 0;
+  let peerBinary;
+  if (process.env.MOVIESYNC_APP_BINARY) {
+    const resources = resolve(dirname(process.env.MOVIESYNC_APP_BINARY), '..', 'Resources');
+    connection = JSON.parse(await readFile(join(resources, 'client-config.json'), 'utf8'));
+    if (!connection || !/^ws:\/\/(127\.0\.0\.1|localhost):/.test(connection.server)) throw new Error('Use a dedicated localhost test build, never a real private release.');
+    port = Number(new URL(connection.server).port);
+    peerBinary = join(resources, 'VLC.app', 'Contents', 'MacOS', 'VLC');
+  }
+  relay = createRelay({ secret: connection.secret }); relay.server.listen(port, '127.0.0.1'); await once(relay.server, 'listening');
+  connection.server = `ws://127.0.0.1:${relay.server.address().port}/ws`;
+  const configPath = join(profile, 'client.config.json'); await writeFile(configPath, JSON.stringify(connection));
+  const options = { args: [resolve('.'), `--user-data-dir=${profile}`], env: { ...process.env, MOVIESYNC_CLIENT_CONFIG: configPath } };
+  if (process.env.MOVIESYNC_APP_BINARY) { options.executablePath = process.env.MOVIESYNC_APP_BINARY; options.args = [`--user-data-dir=${profile}`]; }
+  application = await electron.launch(options);
+  const page = await application.firstWindow();
+  await page.waitForFunction(() => document.body.dataset.loaded === 'true');
+  await page.getByRole('radio', { name: movieName, exact: false }).check();
+  await page.locator('#join').click();
+  await page.waitForFunction(() => document.querySelector('#status').dataset.phase === 'waiting', undefined, { timeout: 30_000 });
+  console.log('PASS: choose movie and Watch joins automatically with no setup');
+  peer = await launchVlc(movie, { binary: peerBinary });
+  peerTask = runAgent({ url: connection.server, room: connection.room, secret: connection.secret, player: peer.player, media: peer.media, signal: controller.signal, log: () => {} });
+  peerTask.catch(() => {});
+  await page.waitForFunction(() => document.querySelector('#status').dataset.phase === 'connected');
+  await delay(2500); await peer.player.play();
+  await page.waitForFunction(() => document.querySelector('#playback').textContent.startsWith('Playing'));
+  await delay(3500); await peer.player.seek(20);
+  await page.waitForFunction(() => /Playing · 0:2\d/.test(document.querySelector('#playback').textContent));
+  await delay(2000); await peer.player.pause();
+  await page.waitForFunction(() => document.querySelector('#playback').textContent.startsWith('Paused'));
+  console.log('PASS: partner play, seek, pause synchronize');
+  await page.locator('#leave').click();
+  await page.waitForFunction(() => document.querySelector('#status').dataset.phase === 'idle');
+  assert.equal(await page.locator('#join').isVisible(), true);
+  console.log('PASS: Leave closes this movie and returns to simple selection');
+} finally {
+  controller.abort(); await peerTask?.catch(() => {}); peer?.child.kill();
+  await application?.close(); await relay?.close();
+  await rm(movie, { force: true }); await rm(profile, { recursive: true, force: true });
+}

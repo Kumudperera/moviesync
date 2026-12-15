@@ -1,0 +1,64 @@
+import { mkdtemp, mkdir, readdir, readFile, writeFile, access, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { validateConnection } from '../desktop/config.js';
+import { acquireVlc } from './vlc-bundle.js';
+
+if (process.platform !== 'darwin') throw new Error('Build the macOS app on a Mac.');
+const [target = 'dmg', arch = 'arm64', ...extra] = process.argv.slice(2);
+if (!['dir', 'dmg'].includes(target) || !['arm64', 'x64'].includes(arch)) throw new Error('Expected target dir/dmg and architecture arm64/x64.');
+const preview = extra.includes('--preview');
+const output = resolve(extra.find((value) => value.startsWith('--out='))?.slice(6) || 'dist');
+const builderArgs = extra.filter((value) => value !== '--preview' && !value.startsWith('--out='));
+let connection = null;
+if (!preview) {
+  try {
+    connection = validateConnection(JSON.parse(await readFile(process.env.MOVIESYNC_CLIENT_CONFIG || 'client.config.json', 'utf8')));
+    if (/YOUR-SERVICE|REPLACE_WITH/i.test(JSON.stringify(connection))) throw new Error('Placeholder');
+  } catch {
+    throw new Error('Set your Railway address and secret in private client.config.json first (see client.config.example.json). For a UI-only preview, use npm run preview:mac.');
+  }
+}
+const vlcApp = process.env.MOVIESYNC_VLC_APP ? resolve(process.env.MOVIESYNC_VLC_APP) : await acquireVlc(arch);
+await access(join(vlcApp, 'Contents', 'MacOS', 'VLC'));
+await promisify(execFile)('/usr/bin/codesign', ['--verify', '--deep', '--strict', vlcApp]);
+const { stdout: architectures } = await promisify(execFile)('/usr/bin/lipo', ['-archs', join(vlcApp, 'Contents', 'MacOS', 'VLC')]);
+if (!architectures.trim().split(/\s+/).includes(arch)) throw new Error(`The bundled VLC must support ${arch}. Set MOVIESYNC_VLC_APP to a matching VLC.app.`);
+const temporary = await mkdtemp(join(tmpdir(), 'moviesync-build-'));
+async function run(binary, args, env = process.env) {
+  await new Promise((accept, reject) => {
+    const child = spawn(binary, args, { stdio: 'inherit', env });
+    child.once('error', reject);
+    child.once('exit', (code, signal) => code === 0 ? accept() : reject(new Error(`${binary} failed (${signal || code})`)));
+  });
+}
+try {
+  const configFile = join(temporary, 'private-build-config.json');
+  await writeFile(configFile, JSON.stringify(connection), { mode: 0o600 });
+  // Signing inside a File Provider-managed Documents folder can fail because
+  // macOS re-adds FinderInfo to nested .app bundles. Build in a temporary folder,
+  // then export completed artifacts to the project after signing is finished.
+  await run(process.execPath, [resolve('node_modules/electron-builder/cli.js'), '--mac', target, `--${arch}`, '--publish', 'never',
+    `--config.directories.output=${temporary}`, ...(preview ? ['--config.artifactName=MovieSync-${version}-preview-${arch}.${ext}'] : []), ...builderArgs],
+  { ...process.env, MOVIESYNC_BUILD_CONFIG: configFile, MOVIESYNC_BUILD_VLC: vlcApp });
+  await mkdir(output, { recursive: true });
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+  const archive = join(output, `MovieSync-${version}${preview ? '-preview' : ''}-${arch}.zip`);
+  await rm(archive, { force: true });
+  const appFolder = join(temporary, arch === 'arm64' ? 'mac-arm64' : 'mac', 'MovieSync.app');
+  await run('/usr/bin/ditto', ['-c', '-k', '--keepParent', '--sequesterRsrc', appFolder, archive]);
+  // Export archives, rather than loose .app bundles, so File Provider cannot
+  // alter the signature's metadata while the artifacts sit in Documents.
+  for (const entry of await readdir(temporary, { withFileTypes: true })) {
+    if (!entry.isFile() || !/\.(dmg|blockmap)$/.test(entry.name)) continue;
+    const destination = join(output, entry.name);
+    await rm(destination, { recursive: true, force: true });
+    await run('/usr/bin/ditto', ['--norsrc', '--noextattr', join(temporary, entry.name), destination]);
+  }
+  console.log(`MovieSync ${preview ? 'preview ' : ''}${arch} artifacts are ready in ${output}.`);
+} finally {
+  await rm(temporary, { recursive: true, force: true });
+}

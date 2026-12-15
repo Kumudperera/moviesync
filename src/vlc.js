@@ -51,14 +51,17 @@ async function freePort() {
   return port;
 }
 
-export async function launchVlc(file, { binary = '/Applications/VLC.app/Contents/MacOS/VLC' } = {}) {
+export async function launchVlc(file, { binary = '/Applications/VLC.app/Contents/MacOS/VLC', signal } = {}) {
+  signal?.throwIfAborted();
   const info = await stat(file);
   if (!info.isFile()) throw new Error('The movie path must point to a file.');
   await access(binary).catch(() => { throw new Error('VLC was not found. Install VLC in /Applications or pass --vlc /path/to/VLC.'); });
   const port = await freePort();
   const password = randomBytes(24).toString('hex');
+  signal?.throwIfAborted();
   const player = new VlcPlayer({ port, password });
   const child = spawn(binary, [
+    '--ignore-config', '--no-metadata-network-access',
     '--extraintf=http', '--http-host=127.0.0.1', `--http-port=${port}`,
     `--http-password=${password}`, '--no-loop', '--no-repeat', '--start-paused', '--no-video-title-show', file,
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -66,8 +69,11 @@ export async function launchVlc(file, { binary = '/Applications/VLC.app/Contents
   child.stderr.on('data', (chunk) => { diagnostics = (diagnostics + chunk.toString()).slice(-4000); });
   let launchError;
   child.on('error', (error) => { launchError = error; });
+  const abort = () => child.kill();
+  signal?.addEventListener('abort', abort, { once: true });
   try {
     for (let i = 0; i < 60; i++) {
+      signal?.throwIfAborted();
       if (launchError) throw launchError;
       if (child.exitCode !== null) throw new Error(`VLC exited before opening the movie. ${diagnostics.replaceAll(password, '[redacted]').trim()}`);
       try {
@@ -77,11 +83,13 @@ export async function launchVlc(file, { binary = '/Applications/VLC.app/Contents
           // then start playback. Wait for a stable pause before joining a room.
           let pausedSince = Date.now();
           for (let attempt = 0; attempt < 40; attempt++) {
+            signal?.throwIfAborted();
             await player.pause();
             const ready = await player.status();
             if (ready.playing) pausedSince = Date.now();
             else if (Date.now() - pausedSince >= 1000) {
               await player.seek(0);
+              signal?.throwIfAborted();
               return { player, child, media: { duration: status.duration, size: info.size } };
             }
             await delay(100);
@@ -93,4 +101,5 @@ export async function launchVlc(file, { binary = '/Applications/VLC.app/Contents
     }
     throw new Error('VLC did not open the movie within 15 seconds. Check that VLC can play this file.');
   } catch (error) { child.kill(); throw error; }
+  finally { signal?.removeEventListener('abort', abort); }
 }

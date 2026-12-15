@@ -96,3 +96,14 @@ test('room codes isolate state', async (t) => {
   assert.equal((await b.next((m) => m.type === 'state')).state.position, 70);
   assert.equal((await a.next((m) => m.type === 'state')).state.position, 20);
 });
+
+test('a different movie starts fresh when the private room is empty', async (t) => {
+  const { connect } = await setup(t);
+  const a = await connect(); await a.next((m) => m.type === 'joined');
+  a.ws.send(JSON.stringify({ type: 'control', action: 'seek', playing: false, position: 500, baseRevision: 0 }));
+  await a.next((m) => m.type === 'state' && m.state.revision === 1);
+  a.ws.close(); await once(a.ws, 'close');
+  const next = await connect({ media: { duration: 900, size: 987654 }, initial: { playing: false, position: 0 } });
+  const snapshot = await next.next((m) => m.type === 'state');
+  assert.equal(snapshot.state.position, 0); assert.equal(snapshot.state.playing, false);
+});
