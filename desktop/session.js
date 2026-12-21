@@ -5,7 +5,7 @@ import { validateConnection } from './config.js';
 
 const readableError = (message) => ({
   'Invalid room secret': 'Movie night is unavailable. Please ask for an updated app.',
-  'Room already has two viewers': 'You’re already watching on two Macs. Close the other session and try again.',
+  'Room already has two viewers': `You’re already watching on two ${process.platform === 'darwin' ? 'Macs' : 'computers'}. Close the other session and try again.`,
   'Server is full': 'Movie night is busy. Please try again shortly.',
 }[message] || 'Could not open your movie. Please try again or choose another file.');
 

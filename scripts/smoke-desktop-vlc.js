@@ -9,12 +9,13 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron } from 'playwright';
 import { createRelay } from '../src/server.js';
-import { launchVlc } from '../src/vlc.js';
+import { launchVlc, vlcBinary } from '../src/vlc.js';
+import { moviesDirectory } from '../src/movies.js';
 import { runAgent } from '../src/agent.js';
 
 const profile = await mkdtemp(join(tmpdir(), 'moviesync-desktop-vlc-'));
 const movieName = `MovieSync test ${randomUUID()}.mp4`;
-const movie = join(homedir(), 'Movies', 'moviesync', movieName);
+const movie = join(moviesDirectory(homedir()), movieName);
 const controller = new AbortController();
 let application; let relay; let peer; let peerTask;
 try {
@@ -29,7 +30,7 @@ try {
     connection = JSON.parse(await readFile(join(resources, 'client-config.json'), 'utf8'));
     if (!connection || !/^ws:\/\/(127\.0\.0\.1|localhost):/.test(connection.server)) throw new Error('Use a dedicated localhost test build, never a real private release.');
     port = Number(new URL(connection.server).port);
-    peerBinary = join(resources, 'VLC.app', 'Contents', 'MacOS', 'VLC');
+    peerBinary = vlcBinary(join(resources, 'VLC.app'));
   }
   relay = createRelay({ secret: connection.secret }); relay.server.listen(port, '127.0.0.1'); await once(relay.server, 'listening');
   connection.server = `ws://127.0.0.1:${relay.server.address().port}/ws`;
@@ -59,7 +60,9 @@ try {
   assert.equal(await page.locator('#join').isVisible(), true);
   console.log('PASS: Leave closes this movie and returns to simple selection');
 } finally {
-  controller.abort(); await peerTask?.catch(() => {}); peer?.child.kill();
+  controller.abort(); await peerTask?.catch(() => {});
+  // Windows keeps the movie locked until VLC has fully exited.
+  if (peer && peer.child.exitCode === null && peer.child.signalCode === null) await new Promise((resolve) => { peer.child.once('exit', resolve); peer.child.kill(); });
   await application?.close(); await relay?.close();
   await rm(movie, { force: true }); await rm(profile, { recursive: true, force: true });
 }

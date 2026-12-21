@@ -1,23 +1,25 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { resolveMovieFile } from '../src/movies.js';
-import { launchVlc } from '../src/vlc.js';
+import { moviesDirectoryLabel, resolveMovieFile } from '../src/movies.js';
+import { defaultVlcBinary, launchVlc } from '../src/vlc.js';
 import { runAgent } from '../src/agent.js';
 
-const help = `MovieSync — watch local movies together with VLC on macOS
+const folder = moviesDirectoryLabel();
+const computers = process.platform === 'win32' ? 'PCs' : 'Macs';
+const help = `MovieSync — watch local movies together with VLC on macOS or Windows
 
 Usage:
   npm run watch -- --file "movie.mkv" --room movie-night --server wss://your-relay.up.railway.app
 
 Options:
-  --file NAME      Movie inside ~/Movies/moviesync (required; subfolders allowed)
+  --file NAME      Movie inside ${folder} (required; subfolders allowed)
   --room CODE      Shared room code; letters, numbers, _ and - (or MOVIESYNC_ROOM)
   --server URL     Relay URL (or MOVIESYNC_SERVER; default ws://localhost:3000)
-  --vlc PATH       VLC binary (default /Applications/VLC.app/Contents/MacOS/VLC)
+  --vlc PATH       VLC binary (default ${defaultVlcBinary()})
   --help          Show this help
 
-Set ROOM_SECRET in the environment on both Macs and on the relay.
-Place your movies in ~/Movies/moviesync. The launcher creates the folder if needed.
+Set ROOM_SECRET in the environment on both ${computers} and on the relay.
+Place your movies in ${folder}. The launcher creates the folder if needed.
 Node 22+ loads .env automatically when this CLI starts. Ctrl+C closes its VLC instance.
 `;
 
@@ -28,7 +30,7 @@ async function main() {
   } });
   if (values.help) { console.log(help); return; }
   try { process.loadEnvFile(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  if (process.platform !== 'darwin') throw new Error('This launcher supports macOS.');
+  if (!['darwin', 'win32'].includes(process.platform)) throw new Error('This launcher supports macOS and Windows.');
   const file = await resolveMovieFile(values.file);
   const room = values.room || process.env.MOVIESYNC_ROOM;
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(room ?? '')) throw new Error('Set --room to 1–64 letters, numbers, underscores, or hyphens.');

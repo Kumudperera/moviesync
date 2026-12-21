@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { listMovies, moviesDirectory } from './library.js';
 import { loadConnection } from './config.js';
 import { DesktopSession } from './session.js';
+import { defaultVlcBinary, vlcBinary } from '../src/vlc.js';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const appUrl = 'moviesync://app/index.html';
@@ -47,8 +48,8 @@ async function boot() {
   try { connection = await loadConnection({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, root: join(directory, '..') }); }
   catch { console.warn('MovieSync: client connection configuration is unavailable.'); }
   const binary = app.isPackaged
-    ? join(process.resourcesPath, 'VLC.app', 'Contents', 'MacOS', 'VLC')
-    : join(process.env.MOVIESYNC_VLC_APP || '/Applications/VLC.app', 'Contents', 'MacOS', 'VLC');
+    ? vlcBinary(join(process.resourcesPath, process.platform === 'darwin' ? 'VLC.app' : 'VLC'))
+    : process.env.MOVIESYNC_VLC_APP ? vlcBinary(process.env.MOVIESYNC_VLC_APP) : defaultVlcBinary();
   let playerAvailable = true;
   try { await access(binary); } catch { playerAvailable = false; }
   ready = Boolean(connection) && playerAvailable;
@@ -80,9 +81,15 @@ async function boot() {
     return session.start({ movie: input.movie });
   });
   handle('session:stop', () => session.stop());
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'MovieSync', submenu: [{ role: 'about' }, { label: 'Open Source Notices', click: () => shell.openPath(join(app.isPackaged ? process.resourcesPath : join(directory, 'third-party'), 'VLC-NOTICES.txt')) }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+  const notices = { label: 'Open Source Notices', click: () => shell.openPath(join(app.isPackaged ? process.resourcesPath : join(directory, 'third-party'), 'VLC-NOTICES.txt')) };
+  Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'darwin' ? [
+    { label: 'MovieSync', submenu: [{ role: 'about' }, notices, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
     { role: 'editMenu' }, { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'close' }] },
+  ] : [
+    // Windows and Linux have no app menu, so About and Quit live under File and Help.
+    { label: 'File', submenu: [{ role: 'quit', label: 'Exit' }] },
+    { role: 'editMenu' }, { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] },
+    { label: 'Help', submenu: [notices, { type: 'separator' }, { role: 'about' }] },
   ]));
   createWindow();
   app.on('activate', () => { if (window && !window.isDestroyed()) window.show(); else createWindow(); });
@@ -90,7 +97,8 @@ async function boot() {
 function createWindow() {
   window = new BrowserWindow({
     width: 960, height: 820, minWidth: 500, minHeight: 600, show: false,
-    title: 'MovieSync', titleBarStyle: 'hiddenInset', backgroundColor: '#141414',
+    title: 'MovieSync', backgroundColor: '#141414',
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : { autoHideMenuBar: true }),
     webPreferences: { preload: join(directory, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

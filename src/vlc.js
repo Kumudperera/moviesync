@@ -2,7 +2,29 @@ import { spawn } from 'node:child_process';
 import { access, stat } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import net from 'node:net';
+
+const macVlcApp = '/Applications/VLC.app';
+
+// Resolves a VLC location to its executable. On macOS the location is a
+// VLC.app bundle. On Windows it may be vlc.exe itself or the folder holding it.
+export function vlcBinary(location, platform = process.platform) {
+  if (platform === 'darwin') return join(location, 'Contents', 'MacOS', 'VLC');
+  if (platform === 'win32' && !/\.exe$/i.test(location)) return join(location, 'vlc.exe');
+  return location;
+}
+
+export function defaultVlcBinary(platform = process.platform, env = process.env) {
+  if (platform === 'win32') {
+    const candidates = [env.ProgramFiles, env['ProgramFiles(x86)'], env.ProgramW6432]
+      .filter(Boolean).map((folder) => join(folder, 'VideoLAN', 'VLC', 'vlc.exe'));
+    return candidates.find((file) => existsSync(file)) ?? candidates[0] ?? 'C:\\Program Files\\VideoLAN\\VLC\\vlc.exe';
+  }
+  if (platform === 'darwin') return vlcBinary(macVlcApp, platform);
+  return 'vlc';
+}
 
 export class VlcPlayer {
   constructor({ port, password }) {
@@ -51,11 +73,15 @@ async function freePort() {
   return port;
 }
 
-export async function launchVlc(file, { binary = '/Applications/VLC.app/Contents/MacOS/VLC', signal } = {}) {
+export async function launchVlc(file, { binary = defaultVlcBinary(), signal } = {}) {
   signal?.throwIfAborted();
   const info = await stat(file);
   if (!info.isFile()) throw new Error('The movie path must point to a file.');
-  await access(binary).catch(() => { throw new Error('VLC was not found. Install VLC in /Applications or pass --vlc /path/to/VLC.'); });
+  await access(binary).catch(() => {
+    throw new Error(process.platform === 'win32'
+      ? 'VLC was not found. Install VLC from videolan.org or pass --vlc "C:\\path\\to\\vlc.exe".'
+      : 'VLC was not found. Install VLC in /Applications or pass --vlc /path/to/VLC.');
+  });
   const port = await freePort();
   const password = randomBytes(24).toString('hex');
   signal?.throwIfAborted();

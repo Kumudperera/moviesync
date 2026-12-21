@@ -208,6 +208,16 @@ npm run desktop
 
 Running from source uses the separate VLC installation. Packaged builds include their own copy. A localhost address only works on the machine running the server; use your public `wss://` address for watching across two Macs.
 
+### Running from source on Windows
+
+The desktop app and the `npm run watch` command also run from source on Windows 10 and 11. There is no Windows installer yet, so each person needs Node.js 22.9 or newer, a copy of this repository, and the same `client.config.json`.
+
+1. Install [VLC](https://www.videolan.org/vlc/) with its standard installer. MovieSync looks for it in `C:\Program Files\VideoLAN\VLC`. If it is somewhere else, set `MOVIESYNC_VLC_APP` to its `vlc.exe` or to the folder that contains it.
+2. In PowerShell, from the project folder, run `npm ci`, then `Copy-Item client.config.example.json client.config.json` and edit it as described in step 4.
+3. Run `npm run desktop`. **Add movies** opens your `Videos\moviesync` folder in File Explorer, which is where Windows keeps the movie library. Macs use `~/Movies/moviesync`.
+
+A Mac and a Windows PC can watch together as long as both use the same server, room, and secret. The symlink checks in `npm test` are skipped on Windows unless Developer Mode is on, because Windows normally doesn't let regular users create symlinks.
+
 To build a UI preview before your server is ready, run `npm run preview:mac`. It includes VLC but has no connection credentials, so **Watch together** is disabled.
 
 Useful checks when changing the code:

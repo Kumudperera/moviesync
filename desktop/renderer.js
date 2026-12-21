@@ -5,6 +5,8 @@ let selectedMovie = localStorage.getItem('movie') || '';
 let state = { phase: 'idle' };
 let ready = false;
 let busy = true;
+const device = /^Mac/.test(navigator.platform) ? 'Mac' : 'computer';
+if (device !== 'Mac') document.querySelector('.titlebar').hidden = true; // Other systems draw their own title bar.
 const active = () => !['idle', 'error'].includes(state.phase);
 function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
 function movieTitle(name) { return name.split('/').pop().replace(/\.[^.]+$/, '').replace(/[._]+/g, ' '); }
@@ -35,7 +37,7 @@ function renderMovies() {
     const title = document.createElement('span'); title.className = 'card-title'; title.textContent = movieTitle(movie.name);
     art.append(kicker, title);
     const caption = document.createElement('span'); caption.className = 'card-caption';
-    const format = document.createElement('span'); format.textContent = `${movie.name.split('.').pop().toUpperCase()} · On your Mac`;
+    const format = document.createElement('span'); format.textContent = `${movie.name.split('.').pop().toUpperCase()} · On your ${device}`;
     const selection = document.createElement('span'); selection.className = 'selection-mark'; selection.setAttribute('aria-hidden', 'true');
     caption.append(format, selection);
     radio.setAttribute('aria-label', movie.name);
@@ -81,6 +83,10 @@ api.onState(stateChanged);
 (async () => {
   try {
     const data = await api.init(); ready = data.ready;
+    if (device !== 'Mac') {
+      document.querySelector('.hero-note').textContent = 'Same movie on both computers. One shared moment.';
+      document.querySelector('footer span').textContent = 'Your movies stay on your computer.';
+    }
     $('version').textContent = `MovieSync ${data.version}`; stateChanged(data.state);
     if (!ready) notice('This copy of MovieSync isn’t ready yet. Please ask for an updated app.');
     await refresh();

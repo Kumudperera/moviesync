@@ -68,7 +68,9 @@ try {
 } finally {
   controller.abort();
   await Promise.allSettled(agents);
-  for (const { child } of launched) child.kill();
+  // Windows keeps the movie locked until VLC has fully exited.
+  await Promise.all(launched.map(({ child }) => child.exitCode === null && child.signalCode === null
+    ? new Promise((resolve) => { child.once('exit', resolve); child.kill(); }) : null));
   await relay?.close();
   await rm(directory, { recursive: true, force: true });
 }
