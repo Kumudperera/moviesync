@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { validateConnection } from './config.js';
 
+export { encodeInvite, decodeInvite } from '../src/connection.js';
+
 // Connection details people enter in the app. The secret is encrypted with the
 // operating system's protection (DPAPI on Windows, Keychain on macOS, the
 // desktop keyring on Linux) and never returned to the renderer.
@@ -43,22 +45,6 @@ export class ConnectionStore {
     return valid;
   }
   async clear() { await rm(this.file, { force: true }); this.protection = null; }
-}
-
-// Invite codes carry the whole connection so a partner can paste one line.
-// They contain the secret, so they should be shared privately.
-const INVITE_PREFIX = 'moviesync1.';
-export function encodeInvite(connection) {
-  const { server, room, secret } = validateConnection(connection);
-  return INVITE_PREFIX + Buffer.from(JSON.stringify({ server, room, secret })).toString('base64url');
-}
-export function decodeInvite(code) {
-  const text = typeof code === 'string' ? code.trim() : '';
-  if (!text.startsWith(INVITE_PREFIX) || text.length > 4096) throw new Error('That doesn’t look like a MovieSync invite code.');
-  let input;
-  try { input = JSON.parse(Buffer.from(text.slice(INVITE_PREFIX.length), 'base64url').toString('utf8')); }
-  catch { throw new Error('That invite code is incomplete. Ask for it again.'); }
-  return validateConnection(input);
 }
 
 // Checks the address and secret without joining or creating a room: the relay
