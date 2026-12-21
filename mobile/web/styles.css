@@ -1,0 +1,75 @@
+/* The desktop app's look (desktop/styles.css), laid out for phones. */
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, system-ui, "Helvetica Neue", Roboto, Arial, sans-serif;
+  font-size: 15px;
+  color: #fff;
+  background: #141414;
+  --muted: #b3b3b3;
+  --accent: #e50914;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: #141414; }
+button, .file-button { font: inherit; cursor: pointer; }
+button:disabled, .file-button[aria-disabled=true] { opacity: .4; cursor: default; }
+button:focus-visible, .file-button:focus-within { outline: 2px solid #fff; outline-offset: 4px; }
+[hidden] { display: none !important; }
+main {
+  max-width: 720px; margin: auto;
+  padding: env(safe-area-inset-top) calc(18px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+}
+.navigation { display: flex; align-items: center; height: 60px; }
+.wordmark { color: var(--accent); font-size: 23px; font-weight: 900; letter-spacing: -1.3px; }
+.profile { margin-left: auto; display: flex; gap: 10px; align-items: center; min-height: 44px; border: 0; background: transparent; padding: 0; color: var(--muted); font-size: 13px; }
+.profile > span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 4px; background: #b20710; color: #fff; }
+.screen { margin: 0 -18px 14px; background: #000; }
+.screen video { display: block; width: 100%; max-height: 70vh; aspect-ratio: 16 / 9; background: #000; }
+.hero { position: relative; isolation: isolate; margin: 0 -18px; padding: 28px 18px 30px; overflow: hidden; background: #0d0d0d; }
+.hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #0d0d0d 10%, #0d0d0dcc 50%, transparent 100%), linear-gradient(0deg, #141414, transparent 45%); }
+.hero-art { position: absolute; z-index: -2; inset: 0 0 0 25%; overflow: hidden; background: radial-gradient(ellipse at 73% 48%, #7c1922 0%, #27121b 32%, #0d0d0d 72%); }
+.orbit { position: absolute; width: 260px; height: 260px; border-radius: 50%; right: -10%; top: -10px; border: 1px solid #e5091455; box-shadow: 0 0 0 30px #e5091409, 0 0 0 60px #e5091409; transform: rotate(-25deg) scaleX(.66); }
+.beam { position: absolute; top: -40%; right: 20%; width: 60px; height: 180%; transform: rotate(35deg); background: linear-gradient(90deg, transparent, #e5091430, #ff3d4740, transparent); filter: blur(8px); }
+.eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 10px; font-weight: 700; letter-spacing: 3px; }
+.brand-mark { font-size: 24px; font-weight: 900; color: var(--accent); letter-spacing: -3px; }
+h1 { font-size: 36px; line-height: 1.06; letter-spacing: -1.5px; font-weight: 800; margin: 0 0 14px; overflow-wrap: anywhere; text-wrap: balance; }
+.hero-description { color: #e5e5e5; font-size: 14px; line-height: 1.55; margin: 0 0 20px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 4px; padding: 12px 20px; min-height: 48px; font-size: 15px; font-weight: 700; color: #fff; }
+.primary { background: var(--accent); }
+.primary:active:not(:disabled) { background: #c11119; }
+.secondary { background: #6d6d6e99; }
+.secondary:active:not(:disabled) { background: #6d6d6e66; }
+.file-button { position: relative; overflow: hidden; }
+.file-button > span[aria-hidden] { font-size: 22px; line-height: 16px; font-weight: 400; }
+.file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.file-button[aria-disabled=true] input { pointer-events: none; }
+.hero-note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 14px 0 0; }
+.together { margin-top: 18px; padding: 16px 18px; border-left: 3px solid var(--accent); background: #1c1c1c; }
+.status { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 700; }
+.dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #808080; }
+.status[data-phase=connected] .dot { background: #46d369; }
+.status[data-phase=waiting] .dot, .status[data-phase=reconnecting] .dot { background: #e6b351; }
+.status[data-phase=error] .dot { background: #e50914; }
+#session-detail, #playback { font-size: 13px; color: var(--muted); margin: 7px 0 0 17px; line-height: 1.5; }
+footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 22px; color: #737373; font-size: 11px; }
+.text-button { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: transparent; color: var(--muted); padding: 6px 4px; font-size: 13px; }
+.setup { margin: 8px 0 18px; padding: 20px 18px; background: #1c1c1c; border-left: 3px solid var(--accent); border-radius: 3px; }
+.setup h2 { margin: 0 0 8px; font-size: 20px; }
+.setup-intro, .setup-or { color: var(--muted); font-size: 13px; line-height: 1.55; margin: 0 0 16px; }
+.setup-or { margin: 14px 0; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.setup-grid { display: grid; gap: 12px; }
+.field { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+/* 16px stops iOS from zooming into fields. */
+.field input { font: inherit; font-size: 16px; font-weight: 400; color: #fff; background: #141414; border: 1px solid #3d3d3d; border-radius: 4px; padding: 12px; min-height: 46px; }
+.field input:focus { outline: 2px solid #fff; outline-offset: 1px; }
+.setup-status { min-height: 18px; font-size: 13px; color: var(--muted); margin: 14px 0; line-height: 1.5; }
+.setup-status[data-tone="error"] { color: #ffb4a1; }
+.setup-status[data-tone="ok"] { color: #8fd694; }
+.notice { font-size: 13px; line-height: 1.55; border-left: 3px solid #e87c03; background: #332619; color: #ffd3a1; padding: 12px 16px; margin: 12px 0; border-radius: 3px; }
+@media (min-width: 600px) {
+  .setup-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  h1 { font-size: 46px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

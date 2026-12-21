@@ -17,6 +17,7 @@
     "watch": "node bin/moviesync.js",
     "desktop": "electron .",
     "icons": "electron scripts/make-icons.cjs",
+    "icons:mobile": "electron mobile/scripts/make-icons.cjs",
     "package:mac": "node scripts/build-mac.js dir arm64",
     "dist:mac": "node scripts/build-mac.js dmg arm64",
     "dist:mac:intel": "node scripts/build-mac.js dmg x64",
@@ -28,6 +29,7 @@
     "test:vlc": "node scripts/smoke-vlc.js",
     "test:desktop": "node scripts/smoke-desktop.js",
     "test:desktop:vlc": "node scripts/smoke-desktop-vlc.js",
+    "test:mobile": "node scripts/smoke-mobile.js",
     "check": "node scripts/check.js"
   },
   "dependencies": {

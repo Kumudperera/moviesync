@@ -1,0 +1,30 @@
+{
+  "name": "moviesync-mobile",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "MovieSync for Android and iOS",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.js",
+    "sync": "node build.js && cap sync",
+    "android": "node build.js && cap sync android && cap open android",
+    "ios": "node build.js && cap sync ios && cap open ios",
+    "dist:android": "node build.js && cap sync android && node scripts/gradle.js assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor-community/keep-awake": "^8.0.1",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/clipboard": "^8.0.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
+    "@capacitor/preferences": "^8.0.1",
+    "capacitor-secure-storage-plugin": "~0.14.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "esbuild": "^0.28.2"
+  }
+}
