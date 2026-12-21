@@ -50,3 +50,16 @@ test('connection check accepts the right secret without creating a room', async 
   await assert.rejects(testConnection({ server, secret: 'another-secret-value' }), /rejected this secret/);
   await assert.rejects(testConnection({ server: 'ws://127.0.0.1:9/ws', secret: connection.secret }), /Couldn’t reach/);
 });
+
+
+test('startup reads the remembered server without accessing the password store', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'moviesync-address-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const file = join(folder, 'connection.json');
+  await new ConnectionStore({ file, safeStorage }).save(connection);
+  const blockedStorage = new Proxy({}, { get() { throw new Error('Keychain must not be accessed at startup'); } });
+  const store = new ConnectionStore({ file, safeStorage: blockedStorage });
+  assert.equal(await store.loadServer(), 'wss://relay.example.com/ws');
+  await store.clear();
+  assert.equal(await store.loadServer(), '');
+});

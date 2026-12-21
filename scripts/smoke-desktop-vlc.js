@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron } from 'playwright';
+import { initializeRooms } from '../src/rooms.js';
 import { createRelay } from '../src/server.js';
 import { launchVlc, vlcBinary } from '../src/vlc.js';
 import { moviesDirectory } from '../src/movies.js';
@@ -25,19 +26,21 @@ try {
   let connection = { server: '', secret: 'desktop-smoke-private-secret', room: 'movie-night' };
   let port = 0;
   let peerBinary;
-  let builtIn = false;
+
   if (process.env.MOVIESYNC_APP_BINARY) {
     const mac = process.platform === 'darwin';
     const resources = mac ? resolve(dirname(process.env.MOVIESYNC_APP_BINARY), '..', 'Resources') : resolve(dirname(process.env.MOVIESYNC_APP_BINARY), 'resources');
     peerBinary = vlcBinary(join(resources, mac ? 'VLC.app' : 'VLC'));
-    // Private builds carry a built-in connection; generic builds are set up in the app.
+    // Builds may prefill a localhost server, but never skip connection setup.
     const embedded = await readFile(join(resources, 'client-config.json'), 'utf8').then(JSON.parse, () => null);
     if (embedded) {
       if (!/^ws:\/\/(127\.0\.0\.1|localhost):/.test(embedded.server)) throw new Error('Use a dedicated localhost test build, never a real private release.');
-      connection = embedded; port = Number(new URL(connection.server).port); builtIn = true;
+      connection = { ...connection, ...embedded }; port = Number(new URL(connection.server).port);
     }
   }
-  relay = createRelay({ secret: connection.secret }); relay.server.listen(port, '127.0.0.1'); await once(relay.server, 'listening');
+  const roomsFile = join(profile, 'rooms.json');
+  await initializeRooms(roomsFile, { name: connection.room, password: connection.secret });
+  relay = createRelay({ secret: connection.secret, roomsFile }); relay.server.listen(port, '127.0.0.1'); await once(relay.server, 'listening');
   connection.server = `ws://127.0.0.1:${relay.server.address().port}/ws`;
   const configPath = join(profile, 'client.config.json'); await writeFile(configPath, JSON.stringify(connection));
   const options = { args: [resolve('.'), `--user-data-dir=${profile}`], env: { ...process.env, MOVIESYNC_CLIENT_CONFIG: configPath } };
@@ -45,16 +48,16 @@ try {
   application = await electron.launch(options);
   const page = await application.firstWindow();
   await page.waitForFunction(() => document.body.dataset.loaded === 'true');
-  if (process.env.MOVIESYNC_APP_BINARY && !builtIn) {
-    await page.locator('#server').fill(connection.server); await page.locator('#room').fill(connection.room);
+  {
+    await page.locator('#server').fill(connection.server); await page.waitForFunction(() => !document.querySelector('#room').disabled); await page.locator('#room').selectOption(connection.room);
     await page.locator('#secret').fill(connection.secret); await page.locator('#save-connection').click();
     await page.waitForFunction(() => document.querySelector('#setup').hidden);
-    console.log('PASS: packaged app connects through the setup screen');
+    console.log('PASS: app connects through explicit room selection');
   }
   await page.getByRole('radio', { name: movieName, exact: false }).check();
   await page.locator('#join').click();
   await page.waitForFunction(() => document.querySelector('#status').dataset.phase === 'waiting', undefined, { timeout: 30_000 });
-  console.log('PASS: choose movie and Watch joins automatically with no setup');
+  console.log('PASS: choose movie and Watch joins the explicitly selected room');
   peer = await launchVlc(movie, { binary: peerBinary });
   peerTask = runAgent({ url: connection.server, room: connection.room, secret: connection.secret, player: peer.player, media: peer.media, signal: controller.signal, log: () => {} });
   peerTask.catch(() => {});

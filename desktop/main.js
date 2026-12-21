@@ -3,9 +3,9 @@ import { access, mkdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { listMovies, moviesDirectory } from './library.js';
-import { loadConnection, validateConnection } from './config.js';
+import { loadServer, validateConnection } from './config.js';
 import { DesktopSession } from './session.js';
-import { ConnectionStore, decodeInvite, encodeInvite, testConnection } from './settings.js';
+import { ConnectionStore, decodeInvite, encodeInvite, testConnection, listRooms } from './settings.js';
 import { defaultVlcBinary, vlcBinary } from '../src/vlc.js';
 
 const directory = dirname(fileURLToPath(import.meta.url));
@@ -16,6 +16,7 @@ let session;
 let playerAvailable = false;
 let store;
 let connectionSource = null;
+let defaultServer = '';
 let shuttingDown = false;
 let sleepBlocker;
 const profile = app.commandLine.getSwitchValue('user-data-dir');
@@ -53,22 +54,19 @@ async function boot() {
   if (!app.isPackaged) {
     try { process.loadEnvFile(join(directory, '..', '.env')); } catch { /* Development only. */ }
   }
-  // Settings saved in the app come first. A configuration built into the app
-  // (private builds) or client.config.json (running from source) is the fallback.
+  // Remember the server address, but never mark a room connected on startup.
   store = new ConnectionStore({ file: join(app.getPath('userData'), 'connection.json'), safeStorage });
-  let connection = null;
-  try { connection = await store.load(); if (connection) connectionSource = 'saved'; }
+  try { defaultServer = await store.loadServer(); }
   catch { console.warn('MovieSync: saved connection settings could not be read.'); }
-  if (!connection) {
-    try { connection = await loadConnection({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, root: join(directory, '..') }); }
-    catch { /* No built-in connection: people set one up in the app. */ }
-    if (connection) connectionSource = 'built-in';
+  if (!defaultServer) {
+    try { defaultServer = await loadServer({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, root: join(directory, '..') }); }
+    catch { /* People can enter a server address in setup. */ }
   }
   const binary = app.isPackaged
     ? vlcBinary(join(process.resourcesPath, process.platform === 'darwin' ? 'VLC.app' : 'VLC'))
     : process.env.MOVIESYNC_VLC_APP ? vlcBinary(process.env.MOVIESYNC_VLC_APP) : defaultVlcBinary();
   try { await access(binary); playerAvailable = true; } catch { playerAvailable = false; }
-  session = new DesktopSession({ emit: broadcast, connection, binary });
+  session = new DesktopSession({ emit: broadcast, connection: null, binary });
   const resources = new Map([['/index.html', 'index.html'], ['/styles.css', 'styles.css'], ['/renderer.js', 'renderer.js'], ['/icon.svg', 'icon.svg']]);
   protocol.handle('moviesync', (request) => {
     const url = new URL(request.url);
@@ -78,14 +76,19 @@ async function boot() {
   });
   // The secret never crosses into the renderer: it can be replaced or copied
   // inside an invite code (by the main process), but not read back.
-  handle('app:init', () => ({ state: session.state, version: app.getVersion(), player: playerAvailable, connection: connectionSummary() }));
+  handle('app:init', () => ({ state: session.state, version: app.getVersion(), player: playerAvailable, connection: connectionSummary(), defaultServer }));
+  handle('settings:rooms', (server) => listRooms(server));
   handle('settings:save', async (input) => {
     if (session.active) throw new Error('Leave movie night before changing the connection.');
     let next;
     if (typeof input?.invite === 'string' && input.invite.trim()) next = decodeInvite(input.invite);
     else {
-      const secret = typeof input?.secret === 'string' && input.secret ? input.secret : session.connection?.secret;
-      if (!secret) throw new Error('Enter the secret, or paste an invite code.');
+      let secret = typeof input?.secret === 'string' ? input.secret : '';
+      if (!secret && session.connection && input?.room === session.connection.room) {
+        const candidate = validateConnection({ server: input?.server, room: input.room, secret: session.connection.secret });
+        if (candidate.server === session.connection.server) secret = session.connection.secret;
+      }
+      if (!secret) throw new Error('Enter this room’s password, or paste an invite code.');
       next = validateConnection({ server: input?.server, room: input?.room, secret });
     }
     await testConnection(next);
@@ -100,10 +103,8 @@ async function boot() {
   handle('settings:forget', async () => {
     if (session.active) throw new Error('Leave movie night before changing the connection.');
     await store.clear();
-    let fallback = null;
-    try { fallback = await loadConnection({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, root: join(directory, '..') }); } catch { /* None. */ }
-    session.connection = fallback;
-    connectionSource = fallback ? 'built-in' : null;
+    session.connection = null;
+    connectionSource = null;
     return connectionSummary();
   });
   handle('movies:list', async () => {

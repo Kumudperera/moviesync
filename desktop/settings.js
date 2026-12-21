@@ -8,6 +8,14 @@ import { validateConnection } from './config.js';
 // returned to the renderer.
 export class ConnectionStore {
   constructor({ file, safeStorage }) { Object.assign(this, { file, safeStorage }); }
+  async loadServer() {
+    let saved;
+    try { saved = JSON.parse(await readFile(this.file, 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
+    // The address is not sensitive. Reading it must not decrypt the password
+    // or trigger Keychain access before someone explicitly connects.
+    return validateConnection({ server: saved.server, room: 'discovery', secret: 'connection-discovery' }).server;
+  }
   async load() {
     let saved;
     try { saved = JSON.parse(await readFile(this.file, 'utf8')); }
@@ -43,9 +51,8 @@ export function decodeInvite(code) {
   return validateConnection(input);
 }
 
-// Checks the address and secret without joining or creating a room: the relay
-// checks the secret first, then rejects this deliberately incomplete join.
-export function testConnection({ server, secret }, { timeout = 8000 } = {}) {
+// Checks room credentials without occupying a viewer slot.
+export function testConnection({ server, room, secret }, { timeout = 8000 } = {}) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const ws = new WebSocket(server, { handshakeTimeout: timeout, maxPayload: 8192 });
@@ -55,13 +62,31 @@ export function testConnection({ server, secret }, { timeout = 8000 } = {}) {
       error ? reject(error) : resolve();
     };
     const timer = setTimeout(() => finish(new Error('The server didn’t answer. Check the address and try again.')), timeout);
-    ws.on('open', () => ws.send(JSON.stringify({ type: 'join', secret, room: 'connection-check', media: null, initial: null })));
+    ws.on('open', () => ws.send(JSON.stringify({ type: room ? 'authenticate' : 'join', secret, room: room || 'connection-check', media: null, initial: null })));
     ws.on('close', (code) => {
-      if (code === 4002) finish();
-      else if (code === 4003) finish(new Error('The server rejected this secret. Check that it matches the server’s ROOM_SECRET.'));
+      if (code === 4002 && !room) finish();
+      else if (code === 4003) finish(new Error('The server rejected this secret. Check the room name and password.'));
       else finish(new Error('The server closed the connection. Check the address and try again.'));
     });
-    ws.on('message', () => finish(new Error('That address isn’t a MovieSync server.')));
+    ws.on('message', (raw) => {
+      try { if (JSON.parse(raw.toString()).type === 'authenticated') return finish(); } catch { /* Invalid response. */ }
+      finish(new Error('That address isn’t a MovieSync server.'));
+    });
     ws.on('error', () => finish(new Error('Couldn’t reach the server. Check the address and your internet connection.')));
   });
+}
+
+// Fetch names through the main process; credentials never enter this response.
+export async function listRooms(server, { timeout = 8000 } = {}) {
+  const connection = validateConnection({ server, room: 'discovery', secret: 'connection-discovery' });
+  const url = new URL(connection.server);
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+  url.pathname = '/rooms';
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeout), redirect: 'error' });
+    if (!response.ok) throw new Error('Unavailable');
+    const data = await response.json();
+    if (!Array.isArray(data.rooms) || data.rooms.length > 10000 || data.rooms.some((name) => typeof name !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(name))) throw new Error('Invalid room list');
+    return [...new Set(data.rooms)].sort();
+  } catch { throw new Error('Couldn’t load rooms. Check the server address and try again.'); }
 }

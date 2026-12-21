@@ -5,6 +5,10 @@ let selectedMovie = localStorage.getItem('movie') || '';
 let state = { phase: 'idle' };
 let player = false;
 let connection = null;
+let defaultServer = '';
+let roomsLoading = false;
+let roomRequest = 0;
+let roomTimer;
 const ready = () => player && Boolean(connection);
 let busy = true;
 const device = /^Mac/.test(navigator.platform) ? 'Mac' : 'computer';
@@ -14,6 +18,8 @@ const active = () => !['idle', 'error'].includes(state.phase);
 function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
 function movieTitle(name) { return name.split('/').pop().replace(/\.[^.]+$/, '').replace(/[._]+/g, ' '); }
 function controls() {
+  $('hero-room-name').textContent = connection ? connection.room.replace(/-/g, ' ') : 'BETTER TOGETHER';
+  $('hero-connection-status').hidden = !connection;
   $('featured-title').textContent = selectedMovie ? movieTitle(selectedMovie) : 'Your next movie night.';
   $('featured-description').textContent = selectedMovie
     ? 'Tonight’s pick. Have your partner choose the same movie, then settle in and watch together.'
@@ -21,6 +27,8 @@ function controls() {
   $('join').disabled = busy || active() || !ready() || !selectedMovie;
   $('open-setup').disabled = busy || active();
   for (const id of ['save-connection', 'copy-invite', 'forget-connection']) $(id).disabled = busy || active();
+  $('room').disabled = busy || active() || roomsLoading || !$('room').options.length || !$('server').value.trim();
+  $('save-connection').disabled ||= !$('invite').value.trim() && (roomsLoading || !$('room').value);
   $('join').hidden = active(); $('leave').hidden = !active();
   $('leave').disabled = busy || state.phase === 'stopping';
   $('leave').textContent = state.phase === 'opening' ? 'Cancel' : state.phase === 'stopping' ? 'Leaving…' : 'Leave movie night';
@@ -80,11 +88,42 @@ async function action(work) {
   finally { busy = false; controls(); }
 }
 function setupStatus(message, tone = '') { $('setup-status').textContent = message; $('setup-status').dataset.tone = tone; }
+function roomOptions(names, selected = '', placeholder = 'Choose a room') {
+  const options = [new Option(placeholder, '')];
+  for (const name of names) options.push(new Option(name.replace(/-/g, ' '), name));
+  $('room').replaceChildren(...options);
+  $('room').value = names.includes(selected) ? selected : '';
+}
+async function refreshRooms() {
+  clearTimeout(roomTimer);
+  const request = ++roomRequest;
+  const server = $('server').value.trim();
+  const selected = $('room').value;
+  $('room-status').textContent = '';
+  if (!server) { roomsLoading = false; roomOptions([], '', 'Enter a server address first'); controls(); return; }
+  roomsLoading = true; controls();
+  $('room-status').textContent = 'Loading rooms…';
+  try {
+    const names = await api.listRooms(server);
+    if (request !== roomRequest) return;
+    roomOptions(names, selected);
+    $('room-status').textContent = names.length ? '' : 'No rooms available. Ask the server owner to create one.';
+  } catch (error) {
+    if (request !== roomRequest) return;
+    $('room-status').textContent = error.message;
+  } finally { if (request === roomRequest) { roomsLoading = false; controls(); } }
+}
+function updatePasswordHint() {
+  const sameRoom = connection && $('server').value.trim() === connection.server && $('room').value === connection.room;
+  $('secret').placeholder = sameRoom ? 'Saved. Leave empty to keep it.' : 'Enter this room’s password';
+}
 function openSetup() {
   $('setup').hidden = false;
   $('invite').value = ''; $('secret').value = '';
-  $('server').value = connection?.server || ''; $('room').value = connection?.room || 'movie-night';
-  $('secret').placeholder = connection ? 'Saved. Leave empty to keep it.' : '';
+  $('server').value = connection?.server || defaultServer;
+  roomOptions(connection ? [connection.room] : [], connection?.room);
+  void refreshRooms();
+  updatePasswordHint();
   $('copy-invite').hidden = $('close-setup').hidden = !connection;
   $('forget-connection').hidden = connection?.source !== 'saved';
   setupStatus(connection ? `Connected to ${connection.server}, room ${connection.room}.` : '');
@@ -97,6 +136,15 @@ async function setupAction(work) {
   finally { busy = false; controls(); }
 }
 $('open-setup').addEventListener('click', () => { if ($('setup').hidden) openSetup(); else $('setup').hidden = true; });
+$('server').addEventListener('input', () => {
+  ++roomRequest; clearTimeout(roomTimer); roomsLoading = false;
+  roomOptions([], '', $('server').value.trim() ? 'Choose a room' : 'Enter a server address first');
+  $('room-status').textContent = ''; updatePasswordHint(); controls();
+  roomTimer = setTimeout(refreshRooms, 400);
+});
+$('server').addEventListener('change', refreshRooms);
+$('room').addEventListener('change', () => { $('secret').value = ''; updatePasswordHint(); controls(); });
+$('invite').addEventListener('input', controls);
 $('close-setup').addEventListener('click', () => { $('setup').hidden = true; });
 $('save-connection').addEventListener('click', () => setupAction(async () => {
   setupStatus('Checking the connection…');
@@ -122,7 +170,7 @@ window.addEventListener('focus', () => { if (!active() && !busy) action(refresh)
 api.onState(stateChanged);
 (async () => {
   try {
-    const data = await api.init(); player = data.player; connection = data.connection;
+    const data = await api.init(); player = data.player; connection = data.connection; defaultServer = data.defaultServer || '';
     if (device !== 'Mac') {
       document.querySelector('.hero-note').textContent = 'Same movie on both computers. One shared moment.';
       document.querySelector('footer span').textContent = 'Your movies stay on your computer.';

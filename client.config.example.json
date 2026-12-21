@@ -1,5 +1,3 @@
 {
-  "server": "wss://YOUR-SERVICE.up.railway.app",
-  "room": "movie-night",
-  "secret": "REPLACE_WITH_YOUR_RAILWAY_ROOM_SECRET"
+  "server": "wss://YOUR-SERVICE.up.railway.app"
 }
