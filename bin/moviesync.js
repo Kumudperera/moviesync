@@ -5,8 +5,8 @@ import { defaultVlcBinary, launchVlc } from '../src/vlc.js';
 import { runAgent } from '../src/agent.js';
 
 const folder = moviesDirectoryLabel();
-const computers = process.platform === 'win32' ? 'PCs' : 'Macs';
-const help = `MovieSync — watch local movies together with VLC on macOS or Windows
+const computers = { darwin: 'Macs', win32: 'PCs' }[process.platform] ?? 'computers';
+const help = `MovieSync — watch local movies together with VLC on macOS, Windows or Linux
 
 Usage:
   npm run watch -- --file "movie.mkv" --room movie-night --server wss://your-relay.up.railway.app
@@ -30,7 +30,7 @@ async function main() {
   } });
   if (values.help) { console.log(help); return; }
   try { process.loadEnvFile(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  if (!['darwin', 'win32'].includes(process.platform)) throw new Error('This launcher supports macOS and Windows.');
+  if (!['darwin', 'win32', 'linux'].includes(process.platform)) throw new Error('This launcher supports macOS, Windows and Linux.');
   const file = await resolveMovieFile(values.file);
   const room = values.room || process.env.MOVIESYNC_ROOM;
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(room ?? '')) throw new Error('Set --room to 1–64 letters, numbers, underscores, or hyphens.');

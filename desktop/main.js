@@ -65,7 +65,8 @@ async function boot() {
     if (connection) connectionSource = 'built-in';
   }
   const binary = app.isPackaged
-    ? vlcBinary(join(process.resourcesPath, process.platform === 'darwin' ? 'VLC.app' : 'VLC'))
+    // Mac and Windows builds bundle VLC; Linux builds use the system's VLC.
+    ? process.platform === 'linux' ? defaultVlcBinary() : vlcBinary(join(process.resourcesPath, process.platform === 'darwin' ? 'VLC.app' : 'VLC'))
     : process.env.MOVIESYNC_VLC_APP ? vlcBinary(process.env.MOVIESYNC_VLC_APP) : defaultVlcBinary();
   try { await access(binary); playerAvailable = true; } catch { playerAvailable = false; }
   session = new DesktopSession({ emit: broadcast, connection, binary });

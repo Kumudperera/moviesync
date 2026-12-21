@@ -3,7 +3,7 @@ import { access, stat } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import net from 'node:net';
 
 const macVlcApp = '/Applications/VLC.app';
@@ -23,7 +23,10 @@ export function defaultVlcBinary(platform = process.platform, env = process.env)
     return candidates.find((file) => existsSync(file)) ?? candidates[0] ?? 'C:\\Program Files\\VideoLAN\\VLC\\vlc.exe';
   }
   if (platform === 'darwin') return vlcBinary(macVlcApp, platform);
-  return 'vlc';
+  // Linux: the VLC from the system's package manager or Snap, found on PATH.
+  const candidates = [...(env.PATH || '').split(':').filter((folder) => folder.startsWith('/')), '/usr/bin', '/snap/bin']
+    .map((folder) => posix.join(folder, 'vlc'));
+  return candidates.find((file) => existsSync(file)) ?? '/usr/bin/vlc';
 }
 
 export class VlcPlayer {
@@ -78,9 +81,10 @@ export async function launchVlc(file, { binary = defaultVlcBinary(), signal } = 
   const info = await stat(file);
   if (!info.isFile()) throw new Error('The movie path must point to a file.');
   await access(binary).catch(() => {
-    throw new Error(process.platform === 'win32'
-      ? 'VLC was not found. Install VLC from videolan.org or pass --vlc "C:\\path\\to\\vlc.exe".'
-      : 'VLC was not found. Install VLC in /Applications or pass --vlc /path/to/VLC.');
+    throw new Error({
+      win32: 'VLC was not found. Install VLC from videolan.org or pass --vlc "C:\\path\\to\\vlc.exe".',
+      darwin: 'VLC was not found. Install VLC in /Applications or pass --vlc /path/to/VLC.',
+    }[process.platform] ?? 'VLC was not found. Install it with your package manager (for example: sudo apt install vlc) or pass --vlc /path/to/vlc.');
   });
   const port = await freePort();
   const password = randomBytes(24).toString('hex');

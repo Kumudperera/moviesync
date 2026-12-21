@@ -9,7 +9,9 @@ const ready = () => player && Boolean(connection);
 let busy = true;
 const device = /^Mac/.test(navigator.platform) ? 'Mac' : 'computer';
 if (device !== 'Mac') document.querySelector('.titlebar').hidden = true; // Other systems draw their own title bar.
-const playerMissing = 'MovieSync couldn’t find VLC. Reinstall MovieSync, or install VLC if you run it from source.';
+const playerMissing = /Linux/.test(navigator.platform)
+  ? 'MovieSync needs VLC. Install it with your package manager (for example: sudo apt install vlc), then restart MovieSync.'
+  : 'MovieSync couldn’t find VLC. Reinstall MovieSync, or install VLC if you run it from source.';
 const active = () => !['idle', 'error'].includes(state.phase);
 function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
 function movieTitle(name) { return name.split('/').pop().replace(/\.[^.]+$/, '').replace(/[._]+/g, ' '); }

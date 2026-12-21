@@ -1,6 +1,6 @@
 # MovieSync
 
-MovieSync lets two people watch the same movie on their Macs or Windows PCs, with play, pause, and seeking kept in sync. Each person has their own copy of the movie. MovieSync does not stream or upload the video.
+MovieSync lets two people watch the same movie on their Macs, Windows PCs or Linux computers, with play, pause, and seeking kept in sync. Each person has their own copy of the movie. MovieSync does not stream or upload the video.
 
 To host it yourself, you run a small server, then each viewer installs the MovieSync app and connects it to your server with an invite code. The server passes playback updates between the two viewers. VLC is included in the app, so viewers only need MovieSync and their movie file.
 
@@ -8,7 +8,7 @@ This guide takes you from a fresh checkout to your first movie night.
 
 ## What you need
 
-- **A computer to build the app**, with Node.js 22.9 or newer, npm, and Git installed. Build the Mac app on a Mac (macOS 13 Ventura or newer; separate builds for Apple Silicon and Intel) and the Windows app on Windows 10 or 11 (64-bit).
+- **A computer to build the app**, with Node.js 22.9 or newer, npm, and Git installed. Build the Mac app on a Mac (macOS 13 Ventura or newer; separate builds for Apple Silicon and Intel) the Windows app on Windows 10 or 11 (64-bit), and the Linux app on Linux. Or let GitHub build all of them for you, as described in step 4.
 - **Somewhere to run the server.** A Linux server with Docker or Node.js 22+ works, as does a hosting service such as Railway. The server does not need macOS.
 - **A domain with HTTPS** if people will connect from different computers. Your hosting provider can supply this, or you can use your own domain and a reverse proxy, as described below.
 - **The same movie file on both computers.** Different releases can have different timings, even when they are the same film.
@@ -135,6 +135,16 @@ For every hosting option, run **one server instance**. Rooms live in memory, so 
 
 ## 4. Build the app
 
+### The easy way: let GitHub build every installer
+
+This repository includes a GitHub Actions workflow (`.github/workflows/build.yml`). On every push and pull request, GitHub tests MovieSync on Windows, macOS and Linux, builds the installers, and checks that each packaged app opens and connects. You don't need a Mac or a Linux computer.
+
+- **Download a build:** open the **Actions** tab, choose a run of **Build**, and download the installers under **Artifacts**. They are kept for 14 days.
+- **Publish a release:** push a version tag, for example `git tag v0.3.0` then `git push origin v0.3.0`. GitHub builds everything and creates a **draft** release with all the installers attached. Check it on the **Releases** page, then click **Publish**.
+- **On a fork**, GitHub turns Actions off until you enable them in the fork's **Actions** tab.
+
+### Building on your own computer
+
 The app contains no server address or secret, so one installer works for everyone and you can share it openly.
 
 **Windows** (on Windows 10 or 11):
@@ -154,9 +164,17 @@ npm run dist:mac:intel
 
 Your installer and a ZIP archive appear in `dist/`. For version 0.2.0, the Apple Silicon installer is `MovieSync-0.2.0-arm64.dmg`; the Intel installer ends in `-x64.dmg`. Open the DMG and drag **MovieSync** into **Applications**. These builds use local ad hoc signing and are not Apple-notarized. If macOS blocks the app, follow [INSTALLATION.md](INSTALLATION.md).
 
-Each build downloads VLC from VideoLAN, checks its checksum and signature, and includes it in the app. Allow a few minutes for the first build.
+**Linux** (64-bit):
 
-A Mac and a Windows PC can watch together.
+```sh
+npm run dist:linux
+```
+
+This makes `MovieSync-0.2.0-x86_64.AppImage`, which runs on most distributions, and `MovieSync-0.2.0-amd64.deb` for Ubuntu and Debian (`sudo apt install ./MovieSync-0.2.0-amd64.deb`). The Linux app uses the system's VLC instead of bundling one: the `.deb` installs it automatically; with the AppImage, install it yourself (for example `sudo apt install vlc`). Movies go in `~/Videos/moviesync`.
+
+The Mac and Windows builds download VLC from VideoLAN, check its checksum and signature, and include it in the app. Allow a few minutes for the first build.
+
+Macs, Windows PCs and Linux computers can all watch together.
 
 <details>
 <summary>Private builds with a built-in connection</summary>
@@ -178,7 +196,7 @@ The secret is stored encrypted by the operating system and is never shown again.
 
 ## 6. Start a movie night
 
-1. Open MovieSync and click **Add movies**. This opens your MovieSync movie folder: `~/Movies/moviesync` on a Mac, `Videos\moviesync` on Windows.
+1. Open MovieSync and click **Add movies**. This opens your MovieSync movie folder: `~/Movies/moviesync` on a Mac, `Videos\moviesync` on Windows, `~/Videos/moviesync` on Linux.
 2. Put your movie in that folder. Your partner should put the same file in their folder.
 3. Select the movie and click **Watch together** on both computers.
 4. Wait for **You’re both here**, then use VLC's play, pause, and seek controls normally.

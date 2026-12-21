@@ -2,11 +2,11 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-// macOS keeps movies in ~/Movies; Windows' equivalent is the Videos folder.
+// macOS keeps movies in ~/Movies; Windows and Linux use a Videos folder.
 export const moviesDirectory = (home = homedir(), platform = process.platform) =>
-  join(home, platform === 'win32' ? 'Videos' : 'Movies', 'moviesync');
+  join(home, platform === 'darwin' ? 'Movies' : 'Videos', 'moviesync');
 export const moviesDirectoryLabel = (platform = process.platform) =>
-  platform === 'win32' ? 'your Videos\\moviesync folder' : '~/Movies/moviesync';
+  ({ darwin: '~/Movies/moviesync', win32: 'your Videos\\moviesync folder' })[platform] ?? '~/Videos/moviesync';
 
 function inside(directory, file) {
   const path = relative(directory, file);
