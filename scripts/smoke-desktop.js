@@ -5,11 +5,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { createRelay } from '../src/server.js';
+import { initializeRooms, editRooms, passwordRecord } from '../src/rooms.js';
 import { decodeInvite } from '../desktop/settings.js';
 
 const profile = await mkdtemp(join(tmpdir(), 'moviesync-ui-'));
 const secret = 'desktop-ui-smoke-secret';
-const relay = createRelay({ secret });
+const roomsFile = join(profile, 'rooms.json');
+await initializeRooms(roomsFile, { name: 'movie-night', password: secret });
+await editRooms(roomsFile, async (rooms) => rooms.push(await passwordRecord('friends-night', 'another-room-password')));
+const relay = createRelay({ roomsFile });
 relay.server.listen(0, '127.0.0.1'); await once(relay.server, 'listening');
 const server = `ws://127.0.0.1:${relay.server.address().port}`;
 let application;
@@ -31,10 +35,10 @@ try {
   assert.equal(await page.evaluate(() => typeof window.process), 'undefined');
   assert.equal(await application.evaluate(({ app }) => app.getPath('userData')), profile);
   const data = await page.evaluate(() => window.moviesync.init());
-  assert.deepEqual(Object.keys(data).sort(), ['connection', 'player', 'state', 'version']);
+  assert.deepEqual(Object.keys(data).sort(), ['connection', 'defaultServer', 'player', 'state', 'version']);
   assert.equal(data.connection, null);
   assert.deepEqual(await page.evaluate(() => Object.keys(window.moviesync).sort()),
-    ['copyInvite', 'forgetConnection', 'init', 'listMovies', 'onState', 'openMovies', 'saveConnection', 'start', 'stop']);
+    ['copyInvite', 'forgetConnection', 'init', 'listMovies', 'listRooms', 'onState', 'openMovies', 'saveConnection', 'start', 'stop']);
   assert.equal(await page.locator('#setup').isVisible(), true, 'A fresh install opens connection setup');
   assert.equal(await page.locator('#join').isDisabled(), true);
   await mkdir('artifacts', { recursive: true });
@@ -42,6 +46,10 @@ try {
   console.log('PASS: fresh install opens connection setup');
 
   await page.locator('#server').fill(server);
+  await page.waitForFunction(() => !document.querySelector('#room').disabled && document.querySelector('#room').options.length === 3);
+  assert.deepEqual(await page.locator('#room option').evaluateAll((options) => options.map((o) => o.value)), ['', 'friends-night', 'movie-night']);
+  await page.locator('#room').selectOption('movie-night');
+  console.log('PASS: room dropdown loads names from the selected server');
   await page.locator('#secret').fill('wrong-secret-value-123');
   await page.locator('#save-connection').click();
   await page.waitForFunction(() => document.querySelector('#setup-status').dataset.tone === 'error');
@@ -61,6 +69,8 @@ try {
   else assert.equal(protection, undefined);
   assert.equal((await page.content()).includes(secret), false, 'The secret never reaches the page');
   await page.locator('#open-setup').click();
+  await page.waitForFunction(() => !document.querySelector('#room').disabled);
+  assert.equal(await page.locator('#room').inputValue(), 'movie-night');
   assert.equal(await page.locator('#secret').inputValue(), '');
   await page.locator('#copy-invite').click();
   await page.waitForFunction(() => document.querySelector('#setup-status').dataset.tone === 'ok');
@@ -68,6 +78,13 @@ try {
   await application.evaluate(({ clipboard }) => clipboard.clear());
   assert.deepEqual(decodeInvite(invite), { server: `${server}/ws`, room: 'movie-night', secret });
   console.log('PASS: secret stored encrypted, never shown, and shared through an invite code');
+  await page.locator('#room').selectOption('friends-night');
+  assert.match(await page.locator('#secret').getAttribute('placeholder'), /this room/);
+  await page.locator('#save-connection').click();
+  await page.waitForFunction(() => document.querySelector('#setup-status').dataset.tone === 'error');
+  assert.match(await page.locator('#setup-status').innerText(), /this room’s password/);
+  await page.locator('#room').selectOption('movie-night');
+  console.log('PASS: switching rooms requires that room’s password');
 
   await page.locator('#refresh').click();
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
@@ -80,12 +97,24 @@ try {
 
   await application.close();
   page = await launch();
-  assert.equal(await page.locator('#setup').isVisible(), false, 'Saved settings survive a restart');
-  assert.equal((await page.evaluate(() => window.moviesync.init())).connection.source, 'saved');
+  assert.equal(await page.locator('#setup').isVisible(), true, 'Every launch requires an explicit connection');
+  assert.equal((await page.evaluate(() => window.moviesync.init())).connection, null);
+  assert.equal(await page.locator('#server').inputValue(), `${server}/ws`, 'Server address is remembered');
+  await page.waitForFunction(() => !document.querySelector('#room').disabled);
+  assert.equal(await page.locator('#room').inputValue(), '', 'No room is selected automatically');
+  assert.equal(await page.locator('#hero-room-name').innerText(), 'BETTER TOGETHER');
+  assert.equal(await page.locator('#hero-connection-status').isVisible(), false);
+  await page.locator('#room').selectOption('movie-night');
+  await page.locator('#secret').fill(secret);
+  await page.locator('#save-connection').click();
+  await page.waitForFunction(() => document.querySelector('#setup').hidden);
+  assert.equal(await page.locator('#hero-room-name').innerText(), 'movie night');
+  assert.equal(await page.locator('#hero-connection-status').isVisible(), true);
+  console.log('PASS: restart remembers only server, and room selection and connection are explicit');
   page.on('dialog', (dialog) => dialog.accept());
   await page.locator('#open-setup').click();
   await page.locator('#forget-connection').click();
   await page.waitForFunction(() => document.querySelector('#forget-connection').hidden && !document.querySelector('#setup').hidden);
   await assert.rejects(readFile(join(profile, 'connection.json')), { code: 'ENOENT' });
-  console.log('PASS: settings survive a restart and can be forgotten');
+  console.log('PASS: forgetting connection leaves the app disconnected');
 } finally { await application?.close(); await relay.close(); await rm(profile, { recursive: true, force: true }); }

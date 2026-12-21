@@ -131,7 +131,12 @@ If you prefer a managed host, deploy this repository as a Railway service. The i
 
 Set `ROOM_SECRET` in the service's environment variables to your generated secret, then generate a public domain. Check `https://YOUR-SERVICE.up.railway.app/health` for `{"ok":true}`. Your app's server address will be `wss://YOUR-SERVICE.up.railway.app`.
 
-For every hosting option, run **one server instance**. Rooms live in memory, so multiple replicas will not share playback state. Restarting the server clears that state; no database or volume is needed.
+For every hosting option, run **one server instance**. Rooms live in memory, so multiple replicas will not share playback state. Restarting the server clears playback state. Permanent room settings use a volume as described in [RAILWAY.md](RAILWAY.md).
+
+## Permanent rooms on Railway (CLI managed)
+
+See [RAILWAY.md](RAILWAY.md) for volume inspection, persistent room setup,
+room-management commands, and server deployment instructions.
 
 ## 4. Build the app
 
@@ -207,22 +212,22 @@ Each time you change the screens in `mobile/web/` or the shared code in `src/`, 
 **What phones play:** the phone's own player opens the movie, so the formats depend on the phone. iPhone and iPad play MP4, MOV and M4V files (H.264 or HEVC). Android plays MP4, and most MKV and WebM files too. Both viewers still need the same release, so if one of you watches on an iPhone, use an MP4 copy on both devices.
 
 <details>
-<summary>Private builds with a built-in connection</summary>
+<summary>Builds with a prefilled server address</summary>
 
-If `client.config.json` exists when you run `npm run dist:mac`, its server, room and secret are built into the Mac app, so it connects without setup. Copy `client.config.example.json` to start one. Keep such installers private: anyone with a copy can extract the secret. Windows builds are always generic.
+If `client.config.json` exists when you run `npm run dist:mac`, only its server address is built into the Mac app. Copy `client.config.example.json` to start one. Rooms and passwords are selected in the app; the app starts disconnected on every launch. Windows builds are generic.
 </details>
 
 ## 5. Connect the app
 
 The first time MovieSync opens, it asks how to connect.
 
-**If you run the server:** enter the server address (for example `wss://moviesync.example.com`), a room name such as `movie-night`, and the secret from step 2, then click **Connect**. MovieSync checks them with the server before saving.
+**If you run the server:** enter the server address (for example `wss://moviesync.example.com`), choose a room from the **Room name** dropdown, and enter its password, then click **Connect**. MovieSync checks them with the server before saving. Each time you open the app, choose a room and click **Connect**; the server address is remembered.
 
 **To invite your partner:** click **Connection**, then **Copy invite code**, and send the code privately, for example in an encrypted chat. It contains your secret. Your partner pastes it into **Invite code** and clicks **Connect**.
 
 Both viewers must use the same room, and each room holds two people. Room names can contain 1–64 letters, numbers, underscores, or hyphens.
 
-On phones, tap **Connection** at the top of the screen. The secret is stored encrypted by the operating system (in the iOS Keychain and the Android Keystore on phones) and is never shown again. To change the connection later, click **Connection**. If you change the server's secret, send a new invite code.
+On phones, tap **Connection** at the top of the screen. On a computer, the secret is stored encrypted by the operating system and is never shown again. The phone app remembers only the server address and never stores a room password. To change the connection later, click **Connection**. If you change the server's secret, send a new invite code.
 
 ## 6. Start a movie night
 
@@ -253,7 +258,7 @@ Movies can be in subfolders of the movie folder. The app remembers your last sel
 
 ## Run from source or work on the app
 
-For a local setup, run the server on your computer using the Node.js instructions above. When the app asks, connect to `ws://localhost:3000` with the same secret as your local `.env`. Alternatively, put those values in `client.config.json` (copy `client.config.example.json`); running from source uses it when nothing is saved in the app.
+For a local setup, run the server on your computer using the Node.js instructions above. When the app asks, connect to `ws://localhost:3000` with the same secret as your local `.env`. Alternatively, put those values in `client.config.json` (copy `client.config.example.json`); running from source uses only its server address to prefill setup. Room credentials in older configuration files are ignored.
 
 Install VLC at `/Applications/VLC.app`, then open another terminal in the project folder and run:
 

@@ -2,6 +2,7 @@ import http from 'node:http';
 import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
+import { initializeRooms, readRooms, verifyRoom } from './rooms.js';
 import { MAX_MESSAGE_BYTES, validPlayback, validMedia, mediaMismatch } from './protocol.js';
 
 const send = (ws, value) => {
@@ -10,13 +11,28 @@ const send = (ws, value) => {
   ws.send(JSON.stringify(value));
 };
 
-export function createRelay({ secret, roomTtl = 30 * 60_000, maxRooms = 100 } = {}) {
-  if (!secret || secret.length < 16) throw new Error('ROOM_SECRET must contain at least 16 characters.');
-  const secretBuffer = Buffer.from(secret);
+export function createRelay({ secret, roomTtl = 30 * 60_000, maxRooms = 100, roomsFile, defaultRoom = 'movie-night' } = {}) {
+  if (!roomsFile && (!secret || secret.length < 16)) throw new Error('ROOM_SECRET must contain at least 16 characters.');
+  const secretBuffer = Buffer.from(secret || '');
+  let pendingAuth = 0;
+  let authTokens = 20;
+  let authRefill = Date.now();
   const rooms = new Map();
-  const server = http.createServer((req, res) => {
-    res.writeHead(req.url === '/health' ? 200 : 404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(req.url === '/health' ? { ok: true } : { error: 'Not found' }));
+  const server = http.createServer(async (req, res) => {
+    const reply = (status, value) => {
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(value));
+    };
+    if (req.method !== 'GET') return reply(405, { error: 'Method not allowed' });
+    if (req.url === '/health') return reply(200, { ok: true });
+    if (req.url === '/rooms') {
+      try {
+        // Discovery exposes only names. Credentials and playback stay private.
+        const names = roomsFile ? (await readRooms(roomsFile)).rooms.map((room) => room.name) : [...new Set([defaultRoom, ...rooms.keys()])];
+        return reply(200, { rooms: names.sort() });
+      } catch { return reply(503, { error: 'Room list unavailable' }); }
+    }
+    reply(404, { error: 'Not found' });
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES, perMessageDeflate: false });
   server.on('upgrade', (req, socket, head) => {
@@ -34,7 +50,7 @@ export function createRelay({ secret, roomTtl = 30 * 60_000, maxRooms = 100 } = 
     ws.on('pong', () => { ws.alive = true; });
     const deadline = setTimeout(() => ws.close(4001, 'Join timed out'), 5000);
     ws.on('error', () => {});
-    ws.on('message', (raw) => {
+    ws.on('message', async (raw) => {
       try {
         const msg = JSON.parse(raw.toString());
         if (!msg || typeof msg !== 'object') throw new Error('Invalid message');
@@ -44,9 +60,26 @@ export function createRelay({ secret, roomTtl = 30 * 60_000, maxRooms = 100 } = 
         }
         if (++ws.messageCount > 30) return ws.close(4008, 'Too many messages');
         if (!ws.room) {
-          const candidate = Buffer.from(typeof msg.secret === 'string' ? msg.secret : '');
-          if (msg.type !== 'join' || candidate.length !== secretBuffer.length || !timingSafeEqual(candidate, secretBuffer)) {
-            return ws.close(4003, 'Invalid room secret');
+          if (ws.authenticating) return ws.close(4008, 'Authentication in progress');
+          const elapsed = (now - authRefill) / 1000;
+          authTokens = Math.min(20, authTokens + elapsed * 2); authRefill = now;
+          if (pendingAuth >= 4 || authTokens < 1) return ws.close(4008, 'Try again shortly');
+          authTokens--; pendingAuth++; ws.authenticating = true;
+          let authorized;
+          try {
+            const candidate = Buffer.from(typeof msg.secret === 'string' ? msg.secret : '');
+            // Preserve connection checks from older apps for the migrated room.
+            const legacyProbe = msg.type === 'join' && msg.room === 'connection-check' && msg.media === null && msg.initial === null;
+            authorized = roomsFile && !legacyProbe
+              ? await verifyRoom(roomsFile, msg.room, msg.secret)
+              : secretBuffer.length > 0 && candidate.length === secretBuffer.length && timingSafeEqual(candidate, secretBuffer);
+          } finally { pendingAuth--; ws.authenticating = false; }
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (!['join', 'authenticate'].includes(msg.type) || !authorized) return ws.close(4003, 'Invalid room password');
+          if (msg.type === 'authenticate') {
+            clearTimeout(deadline);
+            send(ws, { type: 'authenticated' });
+            return ws.close(1000, 'Connection checked');
           }
           if (!/^[a-zA-Z0-9_-]{1,64}$/.test(msg.room ?? '') || !validMedia(msg.media) || !validPlayback(msg.initial)) {
             return ws.close(4002, 'Invalid join');
@@ -130,7 +163,12 @@ export function createRelay({ secret, roomTtl = 30 * 60_000, maxRooms = 100 } = 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     try { process.loadEnvFile(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    const relay = createRelay({ secret: process.env.ROOM_SECRET });
+    const roomsFile = process.env.ROOMS_FILE;
+    if (roomsFile) {
+      await initializeRooms(roomsFile, { name: process.env.INITIAL_ROOM, password: process.env.ROOM_SECRET });
+      await readRooms(roomsFile);
+    }
+    const relay = createRelay({ secret: process.env.ROOM_SECRET, roomsFile });
     relay.server.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('MovieSync relay is ready.'));
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { await relay.close(); process.exit(0); });
   } catch (error) { console.error(error.message); process.exitCode = 1; }

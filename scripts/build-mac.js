@@ -14,15 +14,16 @@ const preview = extra.includes('--preview');
 const output = resolve(extra.find((value) => value.startsWith('--out='))?.slice(6) || 'dist');
 const builderArgs = extra.filter((value) => value !== '--preview' && !value.startsWith('--out='));
 let connection = null;
-// Without client.config.json the app is generic: people connect from its setup
-// screen. With one, the connection is built in as the default (a private build).
+// Configuration can prefill the server address. Room credentials are never
+// embedded: every launch starts with room selection and explicit connection.
 if (!preview) {
   const file = process.env.MOVIESYNC_CLIENT_CONFIG || 'client.config.json';
   let text = null;
   try { text = await readFile(file, 'utf8'); } catch (error) { if (error.code !== 'ENOENT' || process.env.MOVIESYNC_CLIENT_CONFIG) throw error; }
   if (text !== null) {
     try {
-      connection = validateConnection(JSON.parse(text));
+      const { server } = JSON.parse(text);
+      connection = { server: validateConnection({ server, room: 'discovery', secret: 'connection-discovery' }).server };
       if (/YOUR-SERVICE|REPLACE_WITH/i.test(JSON.stringify(connection))) throw new Error('Placeholder');
     } catch {
       throw new Error(`${file} still has example or invalid values. Fix it, or delete it to build an app that is set up in the app.`);

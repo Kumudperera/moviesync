@@ -1,27 +1,20 @@
 import { validateConnection } from '../../src/connection.js';
 
-// Saves the connection people enter. The server and room go in ordinary app
-// preferences; the secret goes in secure storage (the iOS Keychain or the
-// Android Keystore), and is only read back when joining a room.
+// Remembers only the server address, like the desktop app: every launch starts
+// disconnected, and people choose a room and enter its password to connect.
+// The password stays in memory and is never written to the phone.
 export class ConnectionStore {
-  constructor({ preferences, secure }) { Object.assign(this, { preferences, secure }); }
-  async load() {
-    const { value } = await this.preferences.get({ key: 'connection' });
-    if (!value) return null;
-    let secret;
-    try { ({ value: secret } = await this.secure.get({ key: 'secret' })); }
-    catch { return null; } // The secret is gone (for example after a restore to a new phone).
-    const saved = JSON.parse(value);
-    return validateConnection({ server: saved.server, room: saved.room, secret });
+  constructor({ preferences }) { this.preferences = preferences; }
+  async loadServer() {
+    const { value } = await this.preferences.get({ key: 'server' });
+    if (!value) return '';
+    try { return validateConnection({ server: value, room: 'discovery', secret: 'connection-discovery' }).server; }
+    catch { return ''; }
   }
-  async save(connection) {
-    const valid = validateConnection(connection);
-    await this.secure.set({ key: 'secret', value: valid.secret });
-    await this.preferences.set({ key: 'connection', value: JSON.stringify({ server: valid.server, room: valid.room }) });
+  async saveServer(server) {
+    const valid = validateConnection({ server, room: 'discovery', secret: 'connection-discovery' }).server;
+    await this.preferences.set({ key: 'server', value: valid });
     return valid;
   }
-  async clear() {
-    await this.preferences.remove({ key: 'connection' });
-    await this.secure.remove({ key: 'secret' }).catch(() => {});
-  }
+  async clear() { await this.preferences.remove({ key: 'server' }); }
 }

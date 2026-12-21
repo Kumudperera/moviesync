@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('moviesync', {
   openMovies: () => invoke('movies:open'),
   start: (movie) => invoke('session:start', { movie }),
   stop: () => invoke('session:stop'),
+  listRooms: (server) => invoke('settings:rooms', server),
   saveConnection: (input) => invoke('settings:save', input),
   copyInvite: () => invoke('settings:copy-invite'),
   forgetConnection: () => invoke('settings:forget'),

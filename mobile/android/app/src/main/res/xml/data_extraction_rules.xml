@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- MovieSync keeps its secret in the Android Keystore, which never leaves the
-     phone. Backing up the rest would restore a connection without its secret. -->
+<!-- MovieSync keeps nothing worth restoring: only the last server address.
+     Room passwords are never stored on the phone. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

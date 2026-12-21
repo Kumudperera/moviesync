@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
-import { validateConnection, loadConnection } from '../desktop/config.js';
+import { validateConnection, loadServer } from '../desktop/config.js';
 import { listMovies, moviesDirectory } from '../desktop/library.js';
 
 // Windows only lets administrators or Developer Mode create symlinks.
@@ -25,16 +25,19 @@ test('build configuration rejects unsafe addresses and invalid room credentials'
   assert.equal(validateConnection({ ...config, server: 'ws://localhost:3000' }).server, 'ws://localhost:3000/ws');
   assert.throws(() => validateConnection({ ...config, room: '../bad' }));
 });
-test('installed apps only load their embedded configuration, ignoring runtime overrides', async (t) => {
+test('configuration supplies only the server and never assumes a default room', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'moviesync-config-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, 'client-config.json'), JSON.stringify(config));
-  const connection = await loadConnection({ packaged: true, resourcesPath: root, env: { MOVIESYNC_CLIENT_CONFIG: '/missing', MOVIESYNC_SERVER: 'ws://attacker', ROOM_SECRET: 'attacker-secret' } });
-  assert.deepEqual(connection, validateConnection(config));
+  const server = await loadServer({ packaged: true, resourcesPath: root, env: { MOVIESYNC_CLIENT_CONFIG: '/missing', MOVIESYNC_SERVER: 'ws://attacker', ROOM_SECRET: 'attacker-secret' } });
+  assert.equal(server, 'wss://relay.example.com/ws');
+  await writeFile(join(root, 'client-config.json'), JSON.stringify({ server: config.server }));
+  assert.equal(await loadServer({ packaged: true, resourcesPath: root }), server);
   await writeFile(join(root, 'client-config.json'), 'null');
-  assert.equal(await loadConnection({ packaged: true, resourcesPath: root }), null);
+  assert.equal(await loadServer({ packaged: true, resourcesPath: root }), '');
   await rm(join(root, 'client-config.json'));
-  await assert.rejects(loadConnection({ packaged: true, resourcesPath: root, env: { ROOM_SECRET: config.secret } }));
+  assert.equal(await loadServer({ packaged: true, resourcesPath: root, env: { ROOM_SECRET: config.secret } }), '');
+  assert.equal(await loadServer({ packaged: false, root, env: { ROOM_SECRET: config.secret } }), '');
 });
 test('library lists nested movies and excludes outside symlinks and non-video files', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'moviesync-library-'));

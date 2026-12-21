@@ -7,3 +7,11 @@ node_modules/
 dist/
 artifacts/
 client.config.json
+
+# Persistent room credentials and temporary writes
+data/
+rooms.json
+rooms.json.*
+
+# Local plaintext room passwords
+/room-passwords.local.json

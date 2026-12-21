@@ -12,7 +12,6 @@ dependencies {
     implementation project(':capacitor-community-keep-awake')
     implementation project(':capacitor-clipboard')
     implementation project(':capacitor-preferences')
-    implementation project(':capacitor-secure-storage-plugin')
 
 }
 

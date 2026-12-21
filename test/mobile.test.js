@@ -1,13 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createRelay } from '../src/server.js';
+import { editRooms, initializeRooms, passwordRecord } from '../src/rooms.js';
 import { decodeInvite, encodeInvite } from '../src/connection.js';
 import { runAgent, testConnection } from '../mobile/web/agent.js';
 import { runAgent as runDesktopAgent } from '../src/agent.js';
 import { VideoPlayer } from '../mobile/web/player.js';
 import { MobileSession } from '../mobile/web/session.js';
 import { ConnectionStore } from '../mobile/web/store.js';
+import { listRooms } from '../mobile/web/rooms.js';
 
 const secret = 'mobile-test-secret-1234';
 const connection = { server: 'wss://relay.example.com', room: 'movie-night', secret };
@@ -17,8 +22,8 @@ async function until(check, timeout = 5000, label = check.toString().slice(0, 90
   while (Date.now() < deadline) { if (check()) return; await wait(20); }
   throw new Error(`Timed out: ${label}`);
 }
-async function relay(t) {
-  const instance = createRelay({ secret });
+async function relay(t, options = { secret }) {
+  const instance = createRelay(options);
   instance.server.listen(0, '127.0.0.1');
   await once(instance.server, 'listening');
   t.after(() => instance.close());
@@ -60,31 +65,24 @@ test('invite codes stay compatible with the desktop app, including non-ASCII sec
   assert.throws(() => decodeInvite('moviesync1.!!!'), /incomplete/);
 });
 
-test('the phone keeps its secret in secure storage, apart from the other settings', async () => {
+test('the phone remembers only the server address, never a room password', async () => {
   const preferences = new Map();
-  const vault = new Map();
   const store = new ConnectionStore({
     preferences: {
       get: async ({ key }) => ({ value: preferences.get(key) ?? null }),
       set: async ({ key, value }) => { preferences.set(key, value); },
       remove: async ({ key }) => { preferences.delete(key); },
     },
-    secure: {
-      get: async ({ key }) => { if (!vault.has(key)) throw new Error('Item with given key does not exist'); return { value: vault.get(key) }; },
-      set: async ({ key, value }) => { vault.set(key, value); return { value: true }; },
-      remove: async ({ key }) => { if (!vault.delete(key)) throw new Error('missing'); return { value: true }; },
-    },
   });
-  assert.equal(await store.load(), null);
-  await store.save(connection);
-  assert.equal(preferences.get('connection').includes(secret), false);
-  assert.equal(vault.get('secret'), secret);
-  assert.deepEqual(await store.load(), { ...connection, server: 'wss://relay.example.com/ws' });
-  vault.clear(); // For example, a backup restored on a new phone.
-  assert.equal(await store.load(), null);
+  assert.equal(await store.loadServer(), '');
+  assert.equal(await store.saveServer('wss://relay.example.com'), 'wss://relay.example.com/ws');
+  assert.deepEqual([...preferences.entries()], [['server', 'wss://relay.example.com/ws']]);
+  assert.equal(await store.loadServer(), 'wss://relay.example.com/ws');
+  await assert.rejects(store.saveServer('ws://relay.example.com'), /wss:\/\//);
+  preferences.set('server', 'not a url'); // A damaged value starts setup empty instead of failing.
+  assert.equal(await store.loadServer(), '');
   await store.clear();
   assert.equal(preferences.size, 0);
-  await assert.rejects(store.save({ ...connection, secret: 'short' }), /16–512/);
 });
 
 test('the video player opens paused at the start and follows sync commands', async () => {
@@ -159,14 +157,44 @@ test('a phone and a computer can share a room', async (t) => {
   await Promise.all(tasks);
 });
 
-test('a wrong secret is fatal, and the connection check tells the cases apart', async (t) => {
+async function roomsRelay(t) {
+  const folder = await mkdtemp(join(tmpdir(), 'moviesync-mobile-rooms-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const roomsFile = join(folder, 'rooms.json');
+  await initializeRooms(roomsFile, { name: 'movie-night', password: secret });
+  await editRooms(roomsFile, async (rooms) => rooms.push(await passwordRecord('friends-night', 'another-room-password')));
+  return relay(t, { roomsFile });
+}
+
+test('room passwords: the check and joining accept only that room’s password', async (t) => {
+  const { url } = await roomsRelay(t);
+  await testConnection({ server: url, room: 'movie-night', secret });
+  await testConnection({ server: url, room: 'friends-night', secret: 'another-room-password' });
+  await assert.rejects(testConnection({ server: url, room: 'friends-night', secret }), /rejected this secret/);
+  await assert.rejects(testConnection({ server: url, room: 'no-such-room', secret }), /rejected this secret/);
+  await assert.rejects(testConnection({ server: 'ws://127.0.0.1:9/ws', room: 'movie-night', secret }, { timeout: 3000 }), /Couldn’t reach|didn’t answer/);
+  const player = new VideoPlayer(new FakeVideo());
+  const media = await player.open('blob:movie', { size: 10 });
+  await assert.rejects(runAgent({ url, room: 'friends-night', secret, player, media, signal: new AbortController().signal }), /Invalid room password/);
+});
+
+test('servers with one shared secret still work, through the older check', async (t) => {
   const { url } = await relay(t);
   await testConnection({ server: url, secret });
   await assert.rejects(testConnection({ server: url, secret: 'wrong-secret-1234567' }), /rejected this secret/);
-  await assert.rejects(testConnection({ server: 'ws://127.0.0.1:9/ws', secret }, { timeout: 3000 }), /Couldn’t reach|didn’t answer/);
-  const player = new VideoPlayer(new FakeVideo());
-  const media = await player.open('blob:movie', { size: 10 });
-  await assert.rejects(runAgent({ url, room: 'x', secret: 'wrong-secret-1234567', player, media, signal: new AbortController().signal }), /Invalid room secret/);
+});
+
+test('the room list comes from the server and is checked', async (t) => {
+  const { url } = await roomsRelay(t);
+  assert.deepEqual(await listRooms(url), ['friends-night', 'movie-night']);
+  const reply = (data, status = 200) => async () => ({ status, data });
+  assert.deepEqual(await listRooms('wss://relay.example.com', { get: reply({ rooms: ['b', 'a', 'a'] }) }), ['a', 'b']);
+  await assert.rejects(listRooms('wss://relay.example.com', { get: reply({ rooms: ['../bad'] }) }), /Couldn’t load rooms/);
+  await assert.rejects(listRooms('wss://relay.example.com', { get: reply({}, 503) }), /Couldn’t load rooms/);
+  let requested;
+  await listRooms('wss://relay.example.com/ws', { get: async (address) => { requested = address; return { status: 200, data: { rooms: [] } }; } });
+  assert.equal(requested, 'https://relay.example.com/rooms');
+  await assert.rejects(listRooms('ws://relay.example.com'), /wss:\/\//);
 });
 
 test('the phone session reports the same phases as the desktop and cleans up', async () => {

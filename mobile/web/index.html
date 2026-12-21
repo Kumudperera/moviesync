@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ws: wss: http: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="dark">
   <title>MovieSync</title>
   <link rel="stylesheet" href="styles.css">
@@ -23,8 +23,8 @@
       <p class="setup-or">or enter the details</p>
       <div class="setup-grid">
         <label class="field">Server address<input id="server" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="wss://moviesync.example.com"></label>
-        <label class="field">Room name<input id="room" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="movie-night"></label>
-        <label class="field">Secret<input id="secret" type="password" autocomplete="off"></label>
+        <label class="field">Room name<select id="room" disabled><option value="">Enter a server address first</option></select><span id="room-status" class="field-status" role="status"></span></label>
+        <label class="field">Room password<input id="secret" type="password" autocomplete="off"></label>
       </div>
       <p id="setup-status" class="setup-status" role="status"></p>
       <div class="actions">
@@ -40,7 +40,8 @@
     <header class="hero">
       <div class="hero-art" aria-hidden="true"><div class="orbit"></div><div class="beam"></div></div>
       <div class="hero-content">
-        <p class="eyebrow"><span class="brand-mark">M</span> BETTER TOGETHER</p>
+        <p class="eyebrow"><span class="brand-mark">M</span> <span id="hero-room-name">BETTER TOGETHER</span></p>
+        <p id="hero-connection-status" class="hero-connection-status" role="status" hidden>Successfully connected</p>
         <h1 id="featured-title">Your next movie night.</h1>
         <p id="featured-description" class="hero-description">Your favorite movies. Your favorite person. Pick something to watch and we’ll keep you in sync.</p>
         <div class="actions">

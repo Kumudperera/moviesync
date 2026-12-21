@@ -2,6 +2,8 @@ import { runAgent } from './agent.js';
 
 const readableError = (message) => ({
   'Invalid room secret': 'The server rejected your secret. Check your connection settings.',
+  'Invalid room password': 'The server rejected this room’s password. Check your connection settings.',
+  'Try again shortly': 'Movie night is busy. Please try again shortly.',
   'Room already has two viewers': 'Two people are already watching in this room. Close the other session and try again.',
   'Server is full': 'Movie night is busy. Please try again shortly.',
   'This phone can’t play that movie file.': 'This phone can’t play that movie file. Try an MP4 or MOV copy of the same release on both devices.',

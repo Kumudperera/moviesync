@@ -1,33 +1,46 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { Clipboard } from '@capacitor/clipboard';
 import { KeepAwake } from '@capacitor-community/keep-awake';
-import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin';
 import { decodeInvite, encodeInvite, validateConnection } from '../../src/connection.js';
 import { testConnection } from './agent.js';
+import { fetchJson, listRooms } from './rooms.js';
 import { VideoPlayer } from './player.js';
 import { MobileSession } from './session.js';
 import { ConnectionStore } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const platform = Capacitor.getPlatform();
-const device = { ios: 'iPhone', android: 'phone' }[platform] ?? 'device';
-const store = new ConnectionStore({ preferences: Preferences, secure: SecureStoragePlugin });
+const store = new ConnectionStore({ preferences: Preferences });
 const player = new VideoPlayer($('video'));
 const session = new MobileSession({
   player,
   emit: stateChanged,
   keepAwake: { on: () => KeepAwake.keepAwake(), off: () => KeepAwake.allowSleep() },
 });
+// On a phone, ask for the room list natively: the relay doesn't send the
+// cross-origin headers a web view's fetch() would need.
+const getJson = Capacitor.isNativePlatform()
+  ? async (url, timeout) => {
+    const { status, data } = await CapacitorHttp.get({ url, connectTimeout: timeout, readTimeout: timeout, disableRedirects: true, responseType: 'json' });
+    return { status, data: typeof data === 'string' ? JSON.parse(data) : data };
+  }
+  : fetchJson;
 let state = { ...session.state };
-let connection = null;
+let connection = null; // { server, room, secret } after Connect, kept in memory only.
+let defaultServer = '';
 let movie = null; // { name, url, size, file }
 let busy = true;
+let roomsLoading = false;
+let roomRequest = 0;
+let roomTimer;
 const active = () => !['idle', 'error'].includes(state.phase);
 
 function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
 function movieTitle(name) { return name.split('/').pop().replace(/\.[^.]+$/, '').replace(/[._]+/g, ' '); }
 function controls() {
+  $('hero-room-name').textContent = connection ? connection.room.replace(/-/g, ' ') : 'BETTER TOGETHER';
+  $('hero-connection-status').hidden = !connection;
   $('featured-title').textContent = movie ? movieTitle(movie.name) : 'Your next movie night.';
   $('featured-description').textContent = movie
     ? 'Tonight’s pick. Have your partner choose the same movie, then settle in and watch together.'
@@ -43,6 +56,8 @@ function controls() {
   $('choose-label').textContent = movie ? 'Change movie' : 'Choose movie';
   $('open-setup').disabled = busy || active();
   for (const id of ['save-connection', 'copy-invite', 'forget-connection']) $(id).disabled = busy || active();
+  $('room').disabled = busy || active() || roomsLoading || !$('room').options.length || !$('server').value.trim();
+  $('save-connection').disabled ||= !$('invite').value.trim() && (roomsLoading || !$('room').value);
   $('screen').hidden = !active() || state.phase === 'opening' && !$('video').currentSrc;
 }
 function time(seconds) {
@@ -73,12 +88,48 @@ async function action(work) {
   finally { busy = false; controls(); }
 }
 function setupStatus(message, tone = '') { $('setup-status').textContent = message; $('setup-status').dataset.tone = tone; }
+function roomOptions(names, selected = '', placeholder = 'Choose a room') {
+  const options = [new Option(placeholder, '')];
+  for (const name of names) options.push(new Option(name.replace(/-/g, ' '), name));
+  $('room').replaceChildren(...options);
+  $('room').value = names.includes(selected) ? selected : '';
+}
+async function refreshRooms() {
+  clearTimeout(roomTimer);
+  const request = ++roomRequest;
+  const server = $('server').value.trim();
+  const selected = $('room').value;
+  $('room-status').textContent = '';
+  if (!server) { roomsLoading = false; roomOptions([], '', 'Enter a server address first'); controls(); return; }
+  roomsLoading = true; controls();
+  $('room-status').textContent = 'Loading rooms…';
+  try {
+    const names = await listRooms(server, { get: getJson });
+    if (request !== roomRequest) return;
+    roomOptions(names, selected);
+    $('room-status').textContent = names.length ? '' : 'No rooms available. Ask the server owner to create one.';
+  } catch (error) {
+    if (request !== roomRequest) return;
+    $('room-status').textContent = error.message;
+  } finally { if (request === roomRequest) { roomsLoading = false; controls(); } }
+}
+function sameRoom() {
+  if (!connection || $('room').value !== connection.room) return false;
+  try { return validateConnection({ server: $('server').value, room: connection.room, secret: connection.secret }).server === connection.server; }
+  catch { return false; }
+}
+function updatePasswordHint() {
+  $('secret').placeholder = sameRoom() ? 'Saved. Leave empty to keep it.' : 'Enter this room’s password';
+}
 function openSetup() {
   $('setup').hidden = false;
   $('invite').value = ''; $('secret').value = '';
-  $('server').value = connection?.server || ''; $('room').value = connection?.room || 'movie-night';
-  $('secret').placeholder = connection ? 'Saved. Leave empty to keep it.' : '';
-  $('copy-invite').hidden = $('close-setup').hidden = $('forget-connection').hidden = !connection;
+  $('server').value = connection?.server || defaultServer;
+  roomOptions(connection ? [connection.room] : [], connection?.room);
+  void refreshRooms();
+  updatePasswordHint();
+  $('copy-invite').hidden = $('close-setup').hidden = !connection;
+  $('forget-connection').hidden = !connection && !defaultServer;
   setupStatus(connection ? `Connected to ${connection.server}, room ${connection.room}.` : '');
   $('setup').scrollIntoView({ block: 'nearest' });
 }
@@ -90,19 +141,29 @@ async function setupAction(work) {
 }
 
 $('open-setup').addEventListener('click', () => { if ($('setup').hidden) openSetup(); else $('setup').hidden = true; });
+$('server').addEventListener('input', () => {
+  ++roomRequest; clearTimeout(roomTimer); roomsLoading = false;
+  roomOptions([], '', $('server').value.trim() ? 'Choose a room' : 'Enter a server address first');
+  $('room-status').textContent = ''; updatePasswordHint(); controls();
+  roomTimer = setTimeout(refreshRooms, 400);
+});
+$('server').addEventListener('change', refreshRooms);
+$('room').addEventListener('change', () => { $('secret').value = ''; updatePasswordHint(); controls(); });
+$('invite').addEventListener('input', controls);
 $('close-setup').addEventListener('click', () => { $('setup').hidden = true; });
 $('save-connection').addEventListener('click', () => setupAction(async () => {
   let next;
   if ($('invite').value.trim()) next = decodeInvite($('invite').value);
   else {
-    // An empty secret keeps the saved one, as on the desktop.
-    const secret = $('secret').value || connection?.secret;
-    if (!secret) throw new Error('Enter the secret, or paste an invite code.');
+    // An empty password keeps the current one, but only for the same room.
+    const secret = $('secret').value || (sameRoom() ? connection.secret : '');
+    if (!secret) throw new Error('Enter this room’s password, or paste an invite code.');
     next = validateConnection({ server: $('server').value, room: $('room').value, secret });
   }
   setupStatus('Checking the connection…');
   await testConnection(next);
-  connection = await store.save(next);
+  defaultServer = await store.saveServer(next.server);
+  connection = next;
   session.connection = connection;
   $('secret').value = ''; $('invite').value = '';
   $('setup').hidden = true; notice('');
@@ -112,9 +173,9 @@ $('copy-invite').addEventListener('click', () => setupAction(async () => {
   setupStatus('Invite code copied. Send it to your partner privately: it contains your secret.', 'ok');
 }));
 $('forget-connection').addEventListener('click', () => setupAction(async () => {
-  if (!confirm('Forget this connection? You’ll need the invite code or secret to connect again.')) return;
+  if (!confirm('Forget this connection? You’ll need the server address and room password to connect again.')) return;
   await store.clear();
-  connection = null; session.connection = null;
+  connection = null; session.connection = null; defaultServer = '';
   openSetup();
 }));
 $('file').addEventListener('change', () => {
@@ -140,10 +201,10 @@ $('leave').addEventListener('click', () => action(() => session.stop()));
     $('format-hint').textContent = platform === 'ios'
       ? 'Same movie on both devices. iPhone and iPad play MP4, MOV and M4V files. In the picker, choose Browse or Choose File to use your original copy.'
       : 'Same movie on both devices. MP4 works everywhere; most MKV and WebM files play on Android too.';
-    try { connection = await store.load(); } catch { connection = null; }
-    session.connection = connection;
+    // Like the desktop app, every launch starts disconnected with the server remembered.
+    try { defaultServer = await store.loadServer(); } catch { defaultServer = ''; }
     stateChanged({ ...session.state });
-    if (!connection) openSetup();
+    openSetup();
   } catch (error) { notice(error.message); }
   finally { busy = false; document.body.dataset.loaded = 'true'; controls(); }
 })();

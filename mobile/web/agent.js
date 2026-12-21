@@ -104,9 +104,10 @@ export async function runAgent({ url, room, secret, player, media, signal, log =
   }
 }
 
-// Checks the address and secret without joining a room: the relay checks the
-// secret first, then rejects this deliberately incomplete join with 4002.
-export function testConnection({ server, secret }, { timeout = 8000, WebSocketImpl = globalThis.WebSocket } = {}) {
+// Checks a room's password without taking a viewer's place in it: the relay
+// answers "authenticated" and closes. Without a room, this uses the older check
+// that only tests the server's shared secret.
+export function testConnection({ server, room, secret }, { timeout = 8000, WebSocketImpl = globalThis.WebSocket } = {}) {
   return new Promise((resolve, reject) => {
     let settled = false;
     let ws;
@@ -118,13 +119,16 @@ export function testConnection({ server, secret }, { timeout = 8000, WebSocketIm
     };
     const timer = setTimeout(() => finish(new Error('The server didn’t answer. Check the address and try again.')), timeout);
     try { ws = new WebSocketImpl(server); } catch { return finish(new Error('Couldn’t reach the server. Check the address and your internet connection.')); }
-    ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'join', secret, room: 'connection-check', media: null, initial: null })));
+    ws.addEventListener('open', () => ws.send(JSON.stringify({ type: room ? 'authenticate' : 'join', secret, room: room || 'connection-check', media: null, initial: null })));
     ws.addEventListener('close', (event) => {
-      if (event.code === 4002) finish();
-      else if (event.code === 4003) finish(new Error('The server rejected this secret. Check that it matches the server’s ROOM_SECRET.'));
+      if (event.code === 4002 && !room) finish();
+      else if (event.code === 4003) finish(new Error('The server rejected this secret. Check the room name and password.'));
       else if (event.code === 1006) finish(new Error('Couldn’t reach the server. Check the address and your internet connection.'));
       else finish(new Error('The server closed the connection. Check the address and try again.'));
     });
-    ws.addEventListener('message', () => finish(new Error('That address isn’t a MovieSync server.')));
+    ws.addEventListener('message', (event) => {
+      try { if (JSON.parse(event.data).type === 'authenticated') return finish(); } catch { /* Invalid response. */ }
+      finish(new Error('That address isn’t a MovieSync server.'));
+    });
   });
 }
