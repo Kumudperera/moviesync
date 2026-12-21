@@ -61,9 +61,9 @@ footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 2
 .setup-intro, .setup-or { color: var(--muted); font-size: 13px; line-height: 1.55; margin: 0 0 16px; }
 .setup-or { margin: 14px 0; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
 .setup-grid { display: grid; gap: 12px; }
-.field { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.field { display: grid; align-content: start; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
 /* 16px stops iOS from zooming into fields. */
-.field input, .field select { font: inherit; font-size: 16px; font-weight: 400; color: #fff; background: #141414; border: 1px solid #3d3d3d; border-radius: 4px; padding: 12px; min-height: 46px; }
+.field input, .field select { font: inherit; font-size: 16px; font-weight: 400; color: #fff; background: #141414; border: 1px solid #3d3d3d; border-radius: 4px; padding: 0 12px; height: 46px; margin: 0; }
 .field input:focus, .field select:focus { outline: 2px solid #fff; outline-offset: 1px; }
 .field select:disabled { opacity: .6; }
 .field-status { font-weight: 400; font-size: 12px; line-height: 1.4; }
