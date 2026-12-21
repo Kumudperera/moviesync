@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Watch local movies together with VLC on macOS",
+  "description": "Watch local movies together with VLC on macOS and Windows",
   "main": "desktop/main.js",
   "author": "MovieSync",
   "engines": {
@@ -16,11 +16,13 @@
     "start": "node src/server.js",
     "watch": "node bin/moviesync.js",
     "desktop": "electron .",
-    "icon:mac": "swift scripts/make-icon.swift desktop/icon.icns",
+    "icons": "electron scripts/make-icons.cjs",
     "package:mac": "node scripts/build-mac.js dir arm64",
     "dist:mac": "node scripts/build-mac.js dmg arm64",
     "dist:mac:intel": "node scripts/build-mac.js dmg x64",
     "preview:mac": "node scripts/build-mac.js dmg arm64 --preview",
+    "package:win": "node scripts/build-win.js dir",
+    "dist:win": "node scripts/build-win.js nsis",
     "test": "node --test",
     "test:vlc": "node scripts/smoke-vlc.js",
     "test:desktop": "node scripts/smoke-desktop.js",
@@ -57,6 +59,22 @@
         "NSHumanReadableCopyright": "MovieSync",
         "NSLocalNetworkUsageDescription": "MovieSync can connect to a relay on your local network for movie nights."
       }
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "desktop/icon.png",
+      "artifactName": "MovieSync-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MovieSync",
+      "deleteAppDataOnUninstall": false
     },
     "dmg": {
       "title": "MovieSync",

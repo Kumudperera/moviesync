@@ -1,25 +1,25 @@
 # MovieSync
 
-MovieSync lets two people watch the same movie on their Macs, with play, pause, and seeking kept in sync. Each person has their own copy of the movie. MovieSync does not stream or upload the video.
+MovieSync lets two people watch the same movie on their Macs or Windows PCs, with play, pause, and seeking kept in sync. Each person has their own copy of the movie. MovieSync does not stream or upload the video.
 
-To host it yourself, you run a small server and build a Mac app that connects to it. The server passes playback updates between the two viewers. VLC is included in the app, so anyone you share your installer with only needs MovieSync and their movie file.
+To host it yourself, you run a small server, then each viewer installs the MovieSync app and connects it to your server with an invite code. The server passes playback updates between the two viewers. VLC is included in the app, so viewers only need MovieSync and their movie file.
 
 This guide takes you from a fresh checkout to your first movie night.
 
 ## What you need
 
-- **A Mac to build the app**, with Node.js 22.9 or newer, npm, and Git installed. The desktop app supports macOS 13 Ventura or newer. There are separate builds for Apple Silicon and Intel Macs.
+- **A computer to build the app**, with Node.js 22.9 or newer, npm, and Git installed. Build the Mac app on a Mac (macOS 13 Ventura or newer; separate builds for Apple Silicon and Intel) and the Windows app on Windows 10 or 11 (64-bit).
 - **Somewhere to run the server.** A Linux server with Docker or Node.js 22+ works, as does a hosting service such as Railway. The server does not need macOS.
 - **A domain with HTTPS** if people will connect from different computers. Your hosting provider can supply this, or you can use your own domain and a reverse proxy, as described below.
-- **The same movie file on both Macs.** Different releases can have different timings, even when they are the same film.
+- **The same movie file on both computers.** Different releases can have different timings, even when they are the same film.
 
 You do not need a database, shared movie storage, or a separate VLC installation for the packaged app. The first build needs internet access to download dependencies and VLC.
 
 ## 1. Get the source code
 
-Clone this repository, or download and extract it. Open Terminal in the project folder. Run the commands in this guide from that folder unless a step says otherwise.
+Clone this repository, or download and extract it. Open Terminal (or PowerShell on Windows) in the project folder. Run the commands in this guide from that folder unless a step says otherwise.
 
-On the Mac where you will build the app, install the dependencies:
+On the computer where you will build the app, install the dependencies:
 
 ```sh
 npm ci
@@ -29,13 +29,19 @@ If your server is a separate machine, put a copy of the repository there too.
 
 ## 2. Create a private secret
 
-The server and both apps use the same secret to connect. Generate one on your Mac:
+The server and both apps use the same secret to connect. Generate one on a Mac:
 
 ```sh
 openssl rand -hex 32
 ```
 
-Save the result somewhere private. You will use it for `ROOM_SECRET` on the server and `secret` in the app configuration. Use the same value in both places.
+Or in PowerShell on Windows:
+
+```powershell
+-join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })
+```
+
+Save the result somewhere private. You will use it for `ROOM_SECRET` on the server and enter it in the app in step 5.
 
 ## 3. Run your server
 
@@ -127,63 +133,58 @@ Set `ROOM_SECRET` in the service's environment variables to your generated secre
 
 For every hosting option, run **one server instance**. Rooms live in memory, so multiple replicas will not share playback state. Restarting the server clears that state; no database or volume is needed.
 
-## 4. Tell the Mac app where to connect
+## 4. Build the app
 
-Back on your build Mac, create your private app configuration:
+The app contains no server address or secret, so one installer works for everyone and you can share it openly.
 
-```sh
-cp client.config.example.json client.config.json
+**Windows** (on Windows 10 or 11):
+
+```powershell
+npm run dist:win
 ```
 
-Edit `client.config.json` with your server address and secret:
+The installer appears in `dist/` as `MovieSync-Setup-0.2.0-x64.exe`. The setup wizard lets you choose whether to install for just you (no administrator rights needed) or for everyone on the computer, and where to install it. By default it goes in `%LOCALAPPDATA%\Programs\MovieSync`. It adds Start menu and desktop shortcuts. The build is not code-signed, so Windows SmartScreen may say it "protected your PC": click **More info**, then **Run anyway**.
 
-```json
-{
-  "server": "wss://moviesync.example.com",
-  "room": "movie-night",
-  "secret": "paste-your-generated-secret-here"
-}
-```
-
-Replace the example address with your own domain or Railway address. The secret must match the server's `ROOM_SECRET` exactly. It must be between 16 and 512 characters; the generated value from step 2 works.
-
-You can keep `movie-night` as the room name. Both viewers must use the same room, and each room holds two people. Room names can contain 1–64 letters, numbers, underscores, or hyphens.
-
-The configuration is built into the installer. People using your app do not need to enter a server address or secret. Both `client.config.json` and `.env` are ignored by Git; keep them private.
-
-## 5. Build and install the Mac app
-
-For Apple Silicon Macs (M1 or newer), run:
+**Mac**, for Apple Silicon (M1 or newer) or Intel:
 
 ```sh
 npm run dist:mac
-```
-
-For Intel Macs, run:
-
-```sh
 npm run dist:mac:intel
 ```
 
-The build downloads VLC from VideoLAN, checks its checksum and code signature, and includes it in the app. Allow a few minutes for the first build.
+Your installer and a ZIP archive appear in `dist/`. For version 0.2.0, the Apple Silicon installer is `MovieSync-0.2.0-arm64.dmg`; the Intel installer ends in `-x64.dmg`. Open the DMG and drag **MovieSync** into **Applications**. These builds use local ad hoc signing and are not Apple-notarized. If macOS blocks the app, follow [INSTALLATION.md](INSTALLATION.md).
 
-Your installer and a ZIP archive appear in `dist/`. For version 0.2.0, the Apple Silicon installer is `MovieSync-0.2.0-arm64.dmg`; the Intel installer ends in `-x64.dmg`.
+Each build downloads VLC from VideoLAN, checks its checksum and signature, and includes it in the app. Allow a few minutes for the first build.
 
-Open the DMG, drag **MovieSync** into **Applications**, then launch it from there. Share the matching installer with your viewing partner. If you both have the same type of Mac, you can use the same installer.
+A Mac and a Windows PC can watch together.
 
-These builds use local ad hoc signing and are not Apple-notarized by default. If macOS blocks the app, follow the steps in [INSTALLATION.md](INSTALLATION.md), which you can also share with your partner.
+<details>
+<summary>Private builds with a built-in connection</summary>
 
-Keep the installers private too: they contain your connection secret, and someone with a copy can extract it. If you change the server address or secret later, rebuild the app and install the updated copy on both Macs.
+If `client.config.json` exists when you run `npm run dist:mac`, its server, room and secret are built into the Mac app, so it connects without setup. Copy `client.config.example.json` to start one. Keep such installers private: anyone with a copy can extract the secret. Windows builds are always generic.
+</details>
+
+## 5. Connect the app
+
+The first time MovieSync opens, it asks how to connect.
+
+**If you run the server:** enter the server address (for example `wss://moviesync.example.com`), a room name such as `movie-night`, and the secret from step 2, then click **Connect**. MovieSync checks them with the server before saving.
+
+**To invite your partner:** click **Connection**, then **Copy invite code**, and send the code privately, for example in an encrypted chat. It contains your secret. Your partner pastes it into **Invite code** and clicks **Connect**.
+
+Both viewers must use the same room, and each room holds two people. Room names can contain 1–64 letters, numbers, underscores, or hyphens.
+
+The secret is stored encrypted by the operating system and is never shown again. To change the connection later, click **Connection**. If you change the server's secret, send a new invite code.
 
 ## 6. Start a movie night
 
-1. Open MovieSync and click **Add movies**. This opens `~/Movies/moviesync` in Finder.
-2. Put your movie in that folder. Your partner should put the same file in that folder on their Mac.
-3. Select the movie and click **Watch together** on both Macs.
+1. Open MovieSync and click **Add movies**. This opens your MovieSync movie folder: `~/Movies/moviesync` on a Mac, `Videos\moviesync` on Windows.
+2. Put your movie in that folder. Your partner should put the same file in their folder.
+3. Select the movie and click **Watch together** on both computers.
 4. Wait for **You’re both here**, then use VLC's play, pause, and seek controls normally.
 5. Click **Leave movie night** when you are done. Quitting MovieSync also closes its player.
 
-Movies can be in subfolders inside `~/Movies/moviesync`. The app remembers your last selection and refreshes the list when you return from Finder. If it warns that the file size or duration differs, check that both of you have the same release.
+Movies can be in subfolders of the movie folder. The app remembers your last selection and refreshes the list when you switch back to it. If it warns that the file size or duration differs, check that both of you have the same release.
 
 ## If something does not work
 
@@ -191,14 +192,16 @@ Movies can be in subfolders inside `~/Movies/moviesync`. The app remembers your 
 | --- | --- |
 | The server exits immediately | Make sure `ROOM_SECRET` is set and has at least 16 characters. For a Node.js server, run it from the folder containing `.env`. |
 | The public health check fails | Check the server logs, domain, HTTPS certificate, and proxy settings. Confirm that the local health check works first. |
-| The app cannot connect, but the health check works | Make sure the proxy forwards WebSocket upgrades at `/ws`. Check that the app was built with the right address and secret. |
-| Watch is unavailable | Make sure you built a regular release with a valid `client.config.json`. A preview build cannot connect. When running from source, VLC must also be installed. |
+| "Couldn’t reach the server" when connecting | Check the address starts with `wss://` and the health check works. Make sure the proxy forwards WebSocket upgrades at `/ws`. |
+| "The server rejected this secret" | The secret must match the server's `ROOM_SECRET` exactly. Ask for a new invite code. |
+| Watch is unavailable | Click **Connection** and connect first. When running from source, VLC must also be installed. |
 | Only one viewer joins | Check that both apps use the same server, room, and secret, and that nobody else is already in the room. |
 | macOS will not open the app | Follow [INSTALLATION.md](INSTALLATION.md). |
+| Windows SmartScreen blocks the installer | Click **More info**, then **Run anyway**. The build isn't code-signed. |
 
 ## Run from source or work on the app
 
-For a local setup, run the server on your Mac using the Node.js instructions above. In `client.config.json`, use `ws://localhost:3000` as the server address and the same secret as your local `.env`.
+For a local setup, run the server on your computer using the Node.js instructions above. When the app asks, connect to `ws://localhost:3000` with the same secret as your local `.env`. Alternatively, put those values in `client.config.json` (copy `client.config.example.json`); running from source uses it when nothing is saved in the app.
 
 Install VLC at `/Applications/VLC.app`, then open another terminal in the project folder and run:
 
@@ -206,19 +209,19 @@ Install VLC at `/Applications/VLC.app`, then open another terminal in the projec
 npm run desktop
 ```
 
-Running from source uses the separate VLC installation. Packaged builds include their own copy. A localhost address only works on the machine running the server; use your public `wss://` address for watching across two Macs.
+Running from source uses the separate VLC installation. Packaged builds include their own copy. A localhost address only works on the machine running the server; use your public `wss://` address for watching across two computers.
 
 ### Running from source on Windows
 
-The desktop app and the `npm run watch` command also run from source on Windows 10 and 11. There is no Windows installer yet, so each person needs Node.js 22.9 or newer, a copy of this repository, and the same `client.config.json`.
+The desktop app and the `npm run watch` command also run from source on Windows 10 and 11.
 
 1. Install [VLC](https://www.videolan.org/vlc/) with its standard installer. MovieSync looks for it in `C:\Program Files\VideoLAN\VLC`. If it is somewhere else, set `MOVIESYNC_VLC_APP` to its `vlc.exe` or to the folder that contains it.
-2. In PowerShell, from the project folder, run `npm ci`, then `Copy-Item client.config.example.json client.config.json` and edit it as described in step 4.
-3. Run `npm run desktop`. **Add movies** opens your `Videos\moviesync` folder in File Explorer, which is where Windows keeps the movie library. Macs use `~/Movies/moviesync`.
+2. In PowerShell, from the project folder, run `npm ci`.
+3. Run `npm run desktop` and connect as described in step 5. **Add movies** opens your `Videos\moviesync` folder in File Explorer, which is where Windows keeps the movie library. Macs use `~/Movies/moviesync`.
 
-A Mac and a Windows PC can watch together as long as both use the same server, room, and secret. The symlink checks in `npm test` are skipped on Windows unless Developer Mode is on, because Windows normally doesn't let regular users create symlinks.
+The symlink checks in `npm test` are skipped on Windows unless Developer Mode is on, because Windows normally doesn't let regular users create symlinks.
 
-To build a UI preview before your server is ready, run `npm run preview:mac`. It includes VLC but has no connection credentials, so **Watch together** is disabled.
+`npm run package:win` builds the Windows app folder (`dist/win-unpacked`) without an installer. To test a packaged build, set `MOVIESYNC_APP_BINARY` to its `MovieSync.exe` (or the Mac app's executable) before running the desktop checks below.
 
 Useful checks when changing the code:
 
@@ -231,6 +234,6 @@ npm run test:desktop:vlc
 
 The desktop playback check requires VLC and `ffmpeg`. It creates a temporary test movie, opens two players, checks synchronization, and removes the movie afterward. It does not open your existing movies. Screenshots go into the ignored `artifacts/` folder.
 
-For custom builds, `MOVIESYNC_CLIENT_CONFIG` selects a different configuration file and `MOVIESYNC_VLC_APP` selects a VLC bundle. Installed apps always use their embedded configuration and bundled VLC.
+For custom builds, `MOVIESYNC_CLIENT_CONFIG` selects a different configuration file, `MOVIESYNC_VLC_APP` selects the VLC used when running from source or packaging for Mac, and `MOVIESYNC_VLC_DIR` selects the Windows VLC folder to package. Installed apps always use their bundled VLC.
 
 VLC's notices, license text, and source links are included with the app. If you redistribute a build, review [the VLC notices](desktop/third-party/VLC-NOTICES.txt) for the matching source and license requirements.

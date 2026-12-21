@@ -14,9 +14,27 @@
     <nav class="navigation" aria-label="Main navigation">
       <a class="wordmark" href="#">MOVIESYNC</a>
       <a class="nav-link" href="#library">My library</a>
-      <span class="profile" aria-label="Private movie night"><span aria-hidden="true">▰</span> Movie night</span>
+      <button id="open-setup" type="button" class="profile"><span aria-hidden="true">▰</span> Connection</button>
     </nav>
     <div id="notice" class="notice" role="alert" hidden></div>
+    <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
+      <h2 id="setup-title">Connect to your movie night</h2>
+      <p class="setup-intro">Paste the invite code you were sent. If you run the server yourself, enter its details instead.</p>
+      <label class="field">Invite code<input id="invite" type="text" autocomplete="off" spellcheck="false" placeholder="moviesync1.…"></label>
+      <p class="setup-or">or enter the details</p>
+      <div class="setup-grid">
+        <label class="field">Server address<input id="server" type="text" autocomplete="off" spellcheck="false" placeholder="wss://moviesync.example.com"></label>
+        <label class="field">Room name<input id="room" type="text" autocomplete="off" spellcheck="false" value="movie-night"></label>
+        <label class="field">Secret<input id="secret" type="password" autocomplete="off"></label>
+      </div>
+      <p id="setup-status" class="setup-status" role="status"></p>
+      <div class="hero-actions">
+        <button id="save-connection" type="button" class="primary">Connect</button>
+        <button id="copy-invite" type="button" class="secondary" hidden>Copy invite code</button>
+        <button id="close-setup" type="button" class="text-button" hidden>Cancel</button>
+        <button id="forget-connection" type="button" class="text-button" hidden>Forget this connection</button>
+      </div>
+    </section>
     <header class="hero">
       <div class="hero-art" aria-hidden="true"><div class="orbit"></div><div class="beam"></div></div>
       <div class="hero-content">

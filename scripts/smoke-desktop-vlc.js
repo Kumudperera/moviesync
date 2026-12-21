@@ -25,12 +25,17 @@ try {
   let connection = { server: '', secret: 'desktop-smoke-private-secret', room: 'movie-night' };
   let port = 0;
   let peerBinary;
+  let builtIn = false;
   if (process.env.MOVIESYNC_APP_BINARY) {
-    const resources = resolve(dirname(process.env.MOVIESYNC_APP_BINARY), '..', 'Resources');
-    connection = JSON.parse(await readFile(join(resources, 'client-config.json'), 'utf8'));
-    if (!connection || !/^ws:\/\/(127\.0\.0\.1|localhost):/.test(connection.server)) throw new Error('Use a dedicated localhost test build, never a real private release.');
-    port = Number(new URL(connection.server).port);
-    peerBinary = vlcBinary(join(resources, 'VLC.app'));
+    const mac = process.platform === 'darwin';
+    const resources = mac ? resolve(dirname(process.env.MOVIESYNC_APP_BINARY), '..', 'Resources') : resolve(dirname(process.env.MOVIESYNC_APP_BINARY), 'resources');
+    peerBinary = vlcBinary(join(resources, mac ? 'VLC.app' : 'VLC'));
+    // Private builds carry a built-in connection; generic builds are set up in the app.
+    const embedded = await readFile(join(resources, 'client-config.json'), 'utf8').then(JSON.parse, () => null);
+    if (embedded) {
+      if (!/^ws:\/\/(127\.0\.0\.1|localhost):/.test(embedded.server)) throw new Error('Use a dedicated localhost test build, never a real private release.');
+      connection = embedded; port = Number(new URL(connection.server).port); builtIn = true;
+    }
   }
   relay = createRelay({ secret: connection.secret }); relay.server.listen(port, '127.0.0.1'); await once(relay.server, 'listening');
   connection.server = `ws://127.0.0.1:${relay.server.address().port}/ws`;
@@ -40,6 +45,12 @@ try {
   application = await electron.launch(options);
   const page = await application.firstWindow();
   await page.waitForFunction(() => document.body.dataset.loaded === 'true');
+  if (process.env.MOVIESYNC_APP_BINARY && !builtIn) {
+    await page.locator('#server').fill(connection.server); await page.locator('#room').fill(connection.room);
+    await page.locator('#secret').fill(connection.secret); await page.locator('#save-connection').click();
+    await page.waitForFunction(() => document.querySelector('#setup').hidden);
+    console.log('PASS: packaged app connects through the setup screen');
+  }
   await page.getByRole('radio', { name: movieName, exact: false }).check();
   await page.locator('#join').click();
   await page.waitForFunction(() => document.querySelector('#status').dataset.phase === 'waiting', undefined, { timeout: 30_000 });

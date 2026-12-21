@@ -1,10 +1,11 @@
-import { app, BrowserWindow, ipcMain, protocol, net, shell, Menu, powerSaveBlocker } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, net, shell, Menu, powerSaveBlocker, safeStorage, clipboard } from 'electron';
 import { access, mkdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { listMovies, moviesDirectory } from './library.js';
-import { loadConnection } from './config.js';
+import { loadConnection, validateConnection } from './config.js';
 import { DesktopSession } from './session.js';
+import { ConnectionStore, decodeInvite, encodeInvite, testConnection } from './settings.js';
 import { defaultVlcBinary, vlcBinary } from '../src/vlc.js';
 
 const directory = dirname(fileURLToPath(import.meta.url));
@@ -12,7 +13,9 @@ const appUrl = 'moviesync://app/index.html';
 protocol.registerSchemesAsPrivileged([{ scheme: 'moviesync', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window;
 let session;
-let ready = false;
+let playerAvailable = false;
+let store;
+let connectionSource = null;
 let shuttingDown = false;
 let sleepBlocker;
 const profile = app.commandLine.getSwitchValue('user-data-dir');
@@ -22,6 +25,12 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); } });
   app.whenReady().then(boot).catch(() => app.quit());
+}
+function connectionSummary() {
+  const connection = session?.connection;
+  if (!connection) return null;
+  const url = new URL(connection.server); url.pathname = '/';
+  return { server: url.href.replace(/\/$/, ''), room: connection.room, source: connectionSource };
 }
 function broadcast(state) {
   if (['idle', 'error'].includes(state.phase)) {
@@ -44,15 +53,21 @@ async function boot() {
   if (!app.isPackaged) {
     try { process.loadEnvFile(join(directory, '..', '.env')); } catch { /* Development only. */ }
   }
+  // Settings saved in the app come first. A configuration built into the app
+  // (private builds) or client.config.json (running from source) is the fallback.
+  store = new ConnectionStore({ file: join(app.getPath('userData'), 'connection.json'), safeStorage });
   let connection = null;
-  try { connection = await loadConnection({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, root: join(directory, '..') }); }
-  catch { console.warn('MovieSync: client connection configuration is unavailable.'); }
+  try { connection = await store.load(); if (connection) connectionSource = 'saved'; }
+  catch { console.warn('MovieSync: saved connection settings could not be read.'); }
+  if (!connection) {
+    try { connection = await loadConnection({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, root: join(directory, '..') }); }
+    catch { /* No built-in connection: people set one up in the app. */ }
+    if (connection) connectionSource = 'built-in';
+  }
   const binary = app.isPackaged
     ? vlcBinary(join(process.resourcesPath, process.platform === 'darwin' ? 'VLC.app' : 'VLC'))
     : process.env.MOVIESYNC_VLC_APP ? vlcBinary(process.env.MOVIESYNC_VLC_APP) : defaultVlcBinary();
-  let playerAvailable = true;
-  try { await access(binary); } catch { playerAvailable = false; }
-  ready = Boolean(connection) && playerAvailable;
+  try { await access(binary); playerAvailable = true; } catch { playerAvailable = false; }
   session = new DesktopSession({ emit: broadcast, connection, binary });
   const resources = new Map([['/index.html', 'index.html'], ['/styles.css', 'styles.css'], ['/renderer.js', 'renderer.js'], ['/icon.svg', 'icon.svg']]);
   protocol.handle('moviesync', (request) => {
@@ -61,9 +76,36 @@ async function boot() {
     if (!resource) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(join(directory, resource)).href);
   });
-  // Only presentation state crosses into the renderer. The destination and
-  // secret stay in the main process, with no UI or IPC for editing them.
-  handle('app:init', () => ({ state: session.state, ready, version: app.getVersion() }));
+  // The secret never crosses into the renderer: it can be replaced or copied
+  // inside an invite code (by the main process), but not read back.
+  handle('app:init', () => ({ state: session.state, version: app.getVersion(), player: playerAvailable, connection: connectionSummary() }));
+  handle('settings:save', async (input) => {
+    if (session.active) throw new Error('Leave movie night before changing the connection.');
+    let next;
+    if (typeof input?.invite === 'string' && input.invite.trim()) next = decodeInvite(input.invite);
+    else {
+      const secret = typeof input?.secret === 'string' && input.secret ? input.secret : session.connection?.secret;
+      if (!secret) throw new Error('Enter the secret, or paste an invite code.');
+      next = validateConnection({ server: input?.server, room: input?.room, secret });
+    }
+    await testConnection(next);
+    session.connection = await store.save(next);
+    connectionSource = 'saved';
+    return connectionSummary();
+  });
+  handle('settings:copy-invite', () => {
+    if (!session.connection) throw new Error('Set up the connection first.');
+    clipboard.writeText(encodeInvite(session.connection));
+  });
+  handle('settings:forget', async () => {
+    if (session.active) throw new Error('Leave movie night before changing the connection.');
+    await store.clear();
+    let fallback = null;
+    try { fallback = await loadConnection({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, root: join(directory, '..') }); } catch { /* None. */ }
+    session.connection = fallback;
+    connectionSource = fallback ? 'built-in' : null;
+    return connectionSummary();
+  });
   handle('movies:list', async () => {
     try { return await listMovies(); }
     catch { throw new Error('Could not open your Movies folder. Please check MovieSync’s file access and try again.'); }
@@ -76,7 +118,8 @@ async function boot() {
     } catch { throw new Error('Could not open your Movies folder. Please try again.'); }
   });
   handle('session:start', (input) => {
-    if (!ready) throw new Error('This copy of MovieSync isn’t ready yet. Please ask for an updated app.');
+    if (!playerAvailable) throw new Error('MovieSync couldn’t find its video player. Please reinstall MovieSync.');
+    if (!session.connection) throw new Error('Set up the connection first.');
     if (typeof input?.movie !== 'string' || !input.movie || input.movie.length > 4096) throw new Error('Choose a movie first.');
     return session.start({ movie: input.movie });
   });

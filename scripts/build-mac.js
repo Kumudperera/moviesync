@@ -14,12 +14,19 @@ const preview = extra.includes('--preview');
 const output = resolve(extra.find((value) => value.startsWith('--out='))?.slice(6) || 'dist');
 const builderArgs = extra.filter((value) => value !== '--preview' && !value.startsWith('--out='));
 let connection = null;
+// Without client.config.json the app is generic: people connect from its setup
+// screen. With one, the connection is built in as the default (a private build).
 if (!preview) {
-  try {
-    connection = validateConnection(JSON.parse(await readFile(process.env.MOVIESYNC_CLIENT_CONFIG || 'client.config.json', 'utf8')));
-    if (/YOUR-SERVICE|REPLACE_WITH/i.test(JSON.stringify(connection))) throw new Error('Placeholder');
-  } catch {
-    throw new Error('Set your Railway address and secret in private client.config.json first (see client.config.example.json). For a UI-only preview, use npm run preview:mac.');
+  const file = process.env.MOVIESYNC_CLIENT_CONFIG || 'client.config.json';
+  let text = null;
+  try { text = await readFile(file, 'utf8'); } catch (error) { if (error.code !== 'ENOENT' || process.env.MOVIESYNC_CLIENT_CONFIG) throw error; }
+  if (text !== null) {
+    try {
+      connection = validateConnection(JSON.parse(text));
+      if (/YOUR-SERVICE|REPLACE_WITH/i.test(JSON.stringify(connection))) throw new Error('Placeholder');
+    } catch {
+      throw new Error(`${file} still has example or invalid values. Fix it, or delete it to build an app that is set up in the app.`);
+    }
   }
 }
 const vlcApp = process.env.MOVIESYNC_VLC_APP ? resolve(process.env.MOVIESYNC_VLC_APP) : await acquireVlc(arch);

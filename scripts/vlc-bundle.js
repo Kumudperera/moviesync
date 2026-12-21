@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, access, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, access, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -42,4 +42,45 @@ export async function acquireVlc(arch) {
     if (mounted) await run('/usr/bin/hdiutil', ['detach', mount]);
     await rm(temporary, { recursive: true, force: true });
   }
+}
+
+// Windows: the official portable ZIP, checked against VideoLAN's SHA-256 and
+// VideoLAN's Authenticode signature on vlc.exe. Returns the folder holding vlc.exe.
+export async function acquireWindowsVlc() {
+  const cache = join(tmpdir(), `moviesync-vlc-${VLC_VERSION}`, 'win64');
+  const folder = join(cache, `vlc-${VLC_VERSION}`);
+  try { await access(join(folder, 'vlc.exe')); await verifyWindowsSignature(join(folder, 'vlc.exe')); return folder; }
+  catch { /* Populate a fresh, verified cache below. */ }
+  await rm(cache, { recursive: true, force: true });
+  await mkdir(cache, { recursive: true });
+  const temporary = await mkdtemp(join(tmpdir(), 'moviesync-vlc-download-'));
+  try {
+    const name = `vlc-${VLC_VERSION}-win64.zip`;
+    const base = `https://download.videolan.org/videolan/vlc/${VLC_VERSION}/win64/${name}`;
+    console.log(`Downloading official VLC ${VLC_VERSION} (win64)…`);
+    const download = async (url) => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+      if (!response.ok) throw new Error(`Download failed (${response.status}): ${url}`);
+      return Buffer.from(await response.arrayBuffer());
+    };
+    const [bytes, checksum] = await Promise.all([download(base), download(`${base}.sha256`)]);
+    const expected = checksum.toString().match(/\b[a-f0-9]{64}\b/i)?.[0].toLowerCase();
+    if (!expected || createHash('sha256').update(bytes).digest('hex') !== expected) throw new Error('VLC checksum verification failed.');
+    console.log('VLC download checksum verified.');
+    const archive = join(temporary, name);
+    await writeFile(archive, bytes);
+    // Windows 10 and 11 include bsdtar, which extracts ZIP archives.
+    await run(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', archive, '-C', cache]);
+    await verifyWindowsSignature(join(folder, 'vlc.exe'));
+    return folder;
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+export async function verifyWindowsSignature(file) {
+  const script = '$s = Get-AuthenticodeSignature -LiteralPath $args[0]; "$($s.Status)|$($s.SignerCertificate.Subject)"';
+  const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `& { ${script} }`, file]);
+  const [status, subject = ''] = stdout.trim().split('|');
+  if (status !== 'Valid' || !/VideoLAN/i.test(subject)) throw new Error(`VLC's signature could not be verified (${status}).`);
 }

@@ -3,10 +3,13 @@ const $ = (id) => document.getElementById(id);
 let movies = [];
 let selectedMovie = localStorage.getItem('movie') || '';
 let state = { phase: 'idle' };
-let ready = false;
+let player = false;
+let connection = null;
+const ready = () => player && Boolean(connection);
 let busy = true;
 const device = /^Mac/.test(navigator.platform) ? 'Mac' : 'computer';
 if (device !== 'Mac') document.querySelector('.titlebar').hidden = true; // Other systems draw their own title bar.
+const playerMissing = 'MovieSync couldn’t find VLC. Reinstall MovieSync, or install VLC if you run it from source.';
 const active = () => !['idle', 'error'].includes(state.phase);
 function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
 function movieTitle(name) { return name.split('/').pop().replace(/\.[^.]+$/, '').replace(/[._]+/g, ' '); }
@@ -15,7 +18,9 @@ function controls() {
   $('featured-description').textContent = selectedMovie
     ? 'Tonight’s pick. Have your partner choose the same movie, then settle in and watch together.'
     : 'Your favorite movies. Your favorite person. Pick something to watch and we’ll keep you in sync.';
-  $('join').disabled = busy || active() || !ready || !selectedMovie;
+  $('join').disabled = busy || active() || !ready() || !selectedMovie;
+  $('open-setup').disabled = busy || active();
+  for (const id of ['save-connection', 'copy-invite', 'forget-connection']) $(id).disabled = busy || active();
   $('join').hidden = active(); $('leave').hidden = !active();
   $('leave').disabled = busy || state.phase === 'stopping';
   $('leave').textContent = state.phase === 'opening' ? 'Cancel' : state.phase === 'stopping' ? 'Leaving…' : 'Leave movie night';
@@ -74,6 +79,41 @@ async function action(work) {
   try { await work(); } catch (error) { notice(error.message); }
   finally { busy = false; controls(); }
 }
+function setupStatus(message, tone = '') { $('setup-status').textContent = message; $('setup-status').dataset.tone = tone; }
+function openSetup() {
+  $('setup').hidden = false;
+  $('invite').value = ''; $('secret').value = '';
+  $('server').value = connection?.server || ''; $('room').value = connection?.room || 'movie-night';
+  $('secret').placeholder = connection ? 'Saved. Leave empty to keep it.' : '';
+  $('copy-invite').hidden = $('close-setup').hidden = !connection;
+  $('forget-connection').hidden = connection?.source !== 'saved';
+  setupStatus(connection ? `Connected to ${connection.server}, room ${connection.room}.` : '');
+  ($('setup').querySelector('input:not([value])') || $('invite')).focus();
+}
+async function setupAction(work) {
+  if (busy) return;
+  busy = true; controls();
+  try { await work(); } catch (error) { setupStatus(error.message, 'error'); }
+  finally { busy = false; controls(); }
+}
+$('open-setup').addEventListener('click', () => { if ($('setup').hidden) openSetup(); else $('setup').hidden = true; });
+$('close-setup').addEventListener('click', () => { $('setup').hidden = true; });
+$('save-connection').addEventListener('click', () => setupAction(async () => {
+  setupStatus('Checking the connection…');
+  connection = await api.saveConnection({ invite: $('invite').value, server: $('server').value, room: $('room').value, secret: $('secret').value });
+  $('secret').value = ''; $('invite').value = '';
+  $('setup').hidden = true; notice('');
+  if (!player) notice(playerMissing);
+}));
+$('copy-invite').addEventListener('click', () => setupAction(async () => {
+  await api.copyInvite();
+  setupStatus('Invite code copied. Send it to your partner privately: it contains your secret.', 'ok');
+}));
+$('forget-connection').addEventListener('click', () => setupAction(async () => {
+  if (!confirm('Forget this connection? You’ll need the invite code or secret to connect again.')) return;
+  connection = await api.forgetConnection();
+  openSetup();
+}));
 $('refresh').addEventListener('click', () => action(refresh));
 $('open-folder').addEventListener('click', () => action(() => api.openMovies()));
 $('join').addEventListener('click', () => action(async () => { notice(''); localStorage.setItem('movie', selectedMovie); await api.start(selectedMovie); }));
@@ -82,13 +122,14 @@ window.addEventListener('focus', () => { if (!active() && !busy) action(refresh)
 api.onState(stateChanged);
 (async () => {
   try {
-    const data = await api.init(); ready = data.ready;
+    const data = await api.init(); player = data.player; connection = data.connection;
     if (device !== 'Mac') {
       document.querySelector('.hero-note').textContent = 'Same movie on both computers. One shared moment.';
       document.querySelector('footer span').textContent = 'Your movies stay on your computer.';
     }
     $('version').textContent = `MovieSync ${data.version}`; stateChanged(data.state);
-    if (!ready) notice('This copy of MovieSync isn’t ready yet. Please ask for an updated app.');
+    if (!player) notice(playerMissing);
+    if (!connection) openSetup();
     await refresh();
   } catch (error) { notice(error.message); }
   finally { busy = false; document.body.dataset.loaded = 'true'; controls(); }

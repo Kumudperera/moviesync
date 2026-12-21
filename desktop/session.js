@@ -4,7 +4,7 @@ import { resolveMovieFile } from '../src/movies.js';
 import { validateConnection } from './config.js';
 
 const readableError = (message) => ({
-  'Invalid room secret': 'Movie night is unavailable. Please ask for an updated app.',
+  'Invalid room secret': 'The server rejected your secret. Check your connection settings.',
   'Room already has two viewers': `You’re already watching on two ${process.platform === 'darwin' ? 'Macs' : 'computers'}. Close the other session and try again.`,
   'Server is full': 'Movie night is busy. Please try again shortly.',
 }[message] || 'Could not open your movie. Please try again or choose another file.');
@@ -19,7 +19,7 @@ export class DesktopSession {
   update(patch) { Object.assign(this.state, patch); this.emit({ ...this.state }); }
   start(input) {
     if (this.active) throw new Error('Leave the current session before starting another.');
-    if (!this.connection) throw new Error('This copy of MovieSync isn’t ready yet. Please ask for an updated app.');
+    if (!this.connection) throw new Error('Set up the connection first.');
     const config = this.connection;
     if (typeof input?.movie !== 'string' || !input.movie) throw new Error('Choose a movie first.');
     const record = { controller: new AbortController(), child: null, task: null };

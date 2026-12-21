@@ -88,5 +88,5 @@ test('cancel during launch cleans up, and errors never reveal connection details
 });
 test('unconfigured previews cannot start a session', () => {
   const session = new DesktopSession({ emit() {} });
-  assert.throws(() => session.start({ movie: 'film.mkv', ...config }), /updated app/);
+  assert.throws(() => session.start({ movie: 'film.mkv', ...config }), /Set up the connection/);
 });
