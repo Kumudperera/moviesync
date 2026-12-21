@@ -9,12 +9,13 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron } from 'playwright';
 import { createRelay } from '../src/server.js';
-import { launchVlc } from '../src/vlc.js';
+import { launchVlc, vlcBinary } from '../src/vlc.js';
+import { moviesDirectory } from '../src/movies.js';
 import { runAgent } from '../src/agent.js';
 
 const profile = await mkdtemp(join(tmpdir(), 'moviesync-desktop-vlc-'));
 const movieName = `MovieSync test ${randomUUID()}.mp4`;
-const movie = join(homedir(), 'Movies', 'moviesync', movieName);
+const movie = join(moviesDirectory(homedir()), movieName);
 const controller = new AbortController();
 let application; let relay; let peer; let peerTask;
 try {
@@ -24,12 +25,17 @@ try {
   let connection = { server: '', secret: 'desktop-smoke-private-secret', room: 'movie-night' };
   let port = 0;
   let peerBinary;
+  let builtIn = false;
   if (process.env.MOVIESYNC_APP_BINARY) {
-    const resources = resolve(dirname(process.env.MOVIESYNC_APP_BINARY), '..', 'Resources');
-    connection = JSON.parse(await readFile(join(resources, 'client-config.json'), 'utf8'));
-    if (!connection || !/^ws:\/\/(127\.0\.0\.1|localhost):/.test(connection.server)) throw new Error('Use a dedicated localhost test build, never a real private release.');
-    port = Number(new URL(connection.server).port);
-    peerBinary = join(resources, 'VLC.app', 'Contents', 'MacOS', 'VLC');
+    const mac = process.platform === 'darwin';
+    const resources = mac ? resolve(dirname(process.env.MOVIESYNC_APP_BINARY), '..', 'Resources') : resolve(dirname(process.env.MOVIESYNC_APP_BINARY), 'resources');
+    peerBinary = vlcBinary(join(resources, mac ? 'VLC.app' : 'VLC'));
+    // Private builds carry a built-in connection; generic builds are set up in the app.
+    const embedded = await readFile(join(resources, 'client-config.json'), 'utf8').then(JSON.parse, () => null);
+    if (embedded) {
+      if (!/^ws:\/\/(127\.0\.0\.1|localhost):/.test(embedded.server)) throw new Error('Use a dedicated localhost test build, never a real private release.');
+      connection = embedded; port = Number(new URL(connection.server).port); builtIn = true;
+    }
   }
   relay = createRelay({ secret: connection.secret }); relay.server.listen(port, '127.0.0.1'); await once(relay.server, 'listening');
   connection.server = `ws://127.0.0.1:${relay.server.address().port}/ws`;
@@ -39,6 +45,12 @@ try {
   application = await electron.launch(options);
   const page = await application.firstWindow();
   await page.waitForFunction(() => document.body.dataset.loaded === 'true');
+  if (process.env.MOVIESYNC_APP_BINARY && !builtIn) {
+    await page.locator('#server').fill(connection.server); await page.locator('#room').fill(connection.room);
+    await page.locator('#secret').fill(connection.secret); await page.locator('#save-connection').click();
+    await page.waitForFunction(() => document.querySelector('#setup').hidden);
+    console.log('PASS: packaged app connects through the setup screen');
+  }
   await page.getByRole('radio', { name: movieName, exact: false }).check();
   await page.locator('#join').click();
   await page.waitForFunction(() => document.querySelector('#status').dataset.phase === 'waiting', undefined, { timeout: 30_000 });
@@ -59,7 +71,9 @@ try {
   assert.equal(await page.locator('#join').isVisible(), true);
   console.log('PASS: Leave closes this movie and returns to simple selection');
 } finally {
-  controller.abort(); await peerTask?.catch(() => {}); peer?.child.kill();
+  controller.abort(); await peerTask?.catch(() => {});
+  // Windows keeps the movie locked until VLC has fully exited.
+  if (peer && peer.child.exitCode === null && peer.child.signalCode === null) await new Promise((resolve) => { peer.child.once('exit', resolve); peer.child.kill(); });
   await application?.close(); await relay?.close();
   await rm(movie, { force: true }); await rm(profile, { recursive: true, force: true });
 }

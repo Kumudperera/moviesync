@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('moviesync', {
   openMovies: () => invoke('movies:open'),
   start: (movie) => invoke('session:start', { movie }),
   stop: () => invoke('session:stop'),
+  saveConnection: (input) => invoke('settings:save', input),
+  copyInvite: () => invoke('settings:copy-invite'),
+  forgetConnection: () => invoke('settings:forget'),
   onState: (callback) => {
     const listener = (_event, state) => callback(state);
     ipcRenderer.on('session:update', listener);

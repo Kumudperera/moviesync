@@ -5,7 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { validateConnection, loadConnection } from '../desktop/config.js';
-import { listMovies } from '../desktop/library.js';
+import { listMovies, moviesDirectory } from '../desktop/library.js';
+
+// Windows only lets administrators or Developer Mode create symlinks.
+async function trySymlink(t, target, path) {
+  try { await symlink(target, path); return true; }
+  catch (error) {
+    if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+    t.diagnostic('Skipped symlink checks: enable Windows Developer Mode to run them.');
+    return false;
+  }
+}
 import { DesktopSession } from '../desktop/session.js';
 
 const config = { server: 'wss://relay.example.com', room: 'movie-night', secret: 'private-test-secret' };
@@ -29,13 +39,13 @@ test('installed apps only load their embedded configuration, ignoring runtime ov
 test('library lists nested movies and excludes outside symlinks and non-video files', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'moviesync-library-'));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const root = join(home, 'Movies', 'moviesync');
+  const root = moviesDirectory(home);
   await mkdir(join(root, 'Weekend'), { recursive: true });
   await writeFile(join(root, 'Weekend', 'Film.MKV'), 'movie');
   await writeFile(join(root, 'notes.txt'), 'notes');
   await writeFile(join(root, '.hidden.mp4'), 'hidden');
   await writeFile(join(home, 'outside.mp4'), 'outside');
-  await symlink(join(home, 'outside.mp4'), join(root, 'escape.mp4'));
+  await trySymlink(t, join(home, 'outside.mp4'), join(root, 'escape.mp4'));
   assert.deepEqual(await listMovies({ home }), [{ name: 'Weekend/Film.MKV' }]);
 });
 test('session uses fixed connection and player, maps status, and cleans up on leave', async () => {
@@ -78,5 +88,5 @@ test('cancel during launch cleans up, and errors never reveal connection details
 });
 test('unconfigured previews cannot start a session', () => {
   const session = new DesktopSession({ emit() {} });
-  assert.throws(() => session.start({ movie: 'film.mkv', ...config }), /updated app/);
+  assert.throws(() => session.start({ movie: 'film.mkv', ...config }), /Set up the connection/);
 });
