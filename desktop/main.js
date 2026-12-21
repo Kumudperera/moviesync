@@ -30,7 +30,10 @@ function connectionSummary() {
   const connection = session?.connection;
   if (!connection) return null;
   const url = new URL(connection.server); url.pathname = '/';
-  return { server: url.href.replace(/\/$/, ''), room: connection.room, source: connectionSource };
+  const summary = { server: url.href.replace(/\/$/, ''), room: connection.room, source: connectionSource };
+  // Tell people when the secret couldn't use the system keyring (some Linux desktops).
+  if (connectionSource === 'saved' && store?.protection === 'basic') summary.protection = 'basic';
+  return summary;
 }
 function broadcast(state) {
   if (['idle', 'error'].includes(state.phase)) {
