@@ -80,7 +80,14 @@ export async function acquireWindowsVlc() {
 
 export async function verifyWindowsSignature(file) {
   const script = '$s = Get-AuthenticodeSignature -LiteralPath $args[0]; "$($s.Status)|$($s.SignerCertificate.Subject)"';
-  const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `& { ${script} }`, file]);
+  // When started from PowerShell 7 (as on GitHub's Windows runners), the
+  // inherited PSModulePath points Windows PowerShell at PowerShell 7's modules,
+  // which it can't load. Without it, Windows PowerShell uses its own.
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
+  const { stdout, stderr } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `& { ${script} }`, file], { env });
   const [status, subject = ''] = stdout.trim().split('|');
-  if (status !== 'Valid' || !/VideoLAN/i.test(subject)) throw new Error(`VLC's signature could not be verified (${status}).`);
+  if (status !== 'Valid' || !/VideoLAN/i.test(subject)) {
+    throw new Error(`VLC's signature could not be verified (${status || 'no result'}${subject ? `, signed by ${subject}` : ''}). ${stderr.trim().split(/\r?\n/)[0] ?? ''}`.trim());
+  }
 }
