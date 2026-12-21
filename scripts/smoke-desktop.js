@@ -62,8 +62,11 @@ try {
 
   const saved = await readFile(join(profile, 'connection.json'), 'utf8');
   assert.equal(saved.includes(secret), false, 'The secret is stored encrypted');
-  const summary = await page.evaluate(() => window.moviesync.init().then((value) => value.connection));
+  const { protection, ...summary } = await page.evaluate(() => window.moviesync.init().then((value) => value.connection));
   assert.deepEqual(summary, { server, room: 'movie-night', source: 'saved' });
+  // Only Linux without a keyring (as on CI) falls back to basic protection, and says so.
+  if (process.platform === 'linux' && protection === 'basic') assert.match(await page.locator('#notice').innerText(), /basic protection/);
+  else assert.equal(protection, undefined);
   assert.equal((await page.content()).includes(secret), false, 'The secret never reaches the page');
   await page.locator('#open-setup').click();
   await page.waitForFunction(() => !document.querySelector('#room').disabled);

@@ -31,7 +31,10 @@ function connectionSummary() {
   const connection = session?.connection;
   if (!connection) return null;
   const url = new URL(connection.server); url.pathname = '/';
-  return { server: url.href.replace(/\/$/, ''), room: connection.room, source: connectionSource };
+  const summary = { server: url.href.replace(/\/$/, ''), room: connection.room, source: connectionSource };
+  // Tell people when the secret couldn't use the system keyring (some Linux desktops).
+  if (connectionSource === 'saved' && store?.protection === 'basic') summary.protection = 'basic';
+  return summary;
 }
 function broadcast(state) {
   if (['idle', 'error'].includes(state.phase)) {
@@ -63,7 +66,8 @@ async function boot() {
     catch { /* People can enter a server address in setup. */ }
   }
   const binary = app.isPackaged
-    ? vlcBinary(join(process.resourcesPath, process.platform === 'darwin' ? 'VLC.app' : 'VLC'))
+    // Mac and Windows builds bundle VLC; Linux builds use the system's VLC.
+    ? process.platform === 'linux' ? defaultVlcBinary() : vlcBinary(join(process.resourcesPath, process.platform === 'darwin' ? 'VLC.app' : 'VLC'))
     : process.env.MOVIESYNC_VLC_APP ? vlcBinary(process.env.MOVIESYNC_VLC_APP) : defaultVlcBinary();
   try { await access(binary); playerAvailable = true; } catch { playerAvailable = false; }
   session = new DesktopSession({ emit: broadcast, connection: null, binary });

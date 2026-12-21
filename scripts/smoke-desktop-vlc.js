@@ -30,7 +30,8 @@ try {
   if (process.env.MOVIESYNC_APP_BINARY) {
     const mac = process.platform === 'darwin';
     const resources = mac ? resolve(dirname(process.env.MOVIESYNC_APP_BINARY), '..', 'Resources') : resolve(dirname(process.env.MOVIESYNC_APP_BINARY), 'resources');
-    peerBinary = vlcBinary(join(resources, mac ? 'VLC.app' : 'VLC'));
+    // Linux builds use the system's VLC, which launchVlc finds by default.
+    if (process.platform !== 'linux') peerBinary = vlcBinary(join(resources, mac ? 'VLC.app' : 'VLC'));
     // Builds may prefill a localhost server, but never skip connection setup.
     const embedded = await readFile(join(resources, 'client-config.json'), 'utf8').then(JSON.parse, () => null);
     if (embedded) {

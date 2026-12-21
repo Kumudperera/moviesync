@@ -10,6 +10,8 @@ test('player and movie locations keep macOS paths and add Windows ones', () => {
   if (process.platform === 'darwin') assert.equal(defaultVlcBinary(), '/Applications/VLC.app/Contents/MacOS/VLC');
   assert.equal(moviesDirectory('/home', 'darwin'), join('/home', 'Movies', 'moviesync'));
   assert.equal(moviesDirectory('/home', 'win32'), join('/home', 'Videos', 'moviesync'));
+  assert.equal(moviesDirectory('/home', 'linux'), join('/home', 'Videos', 'moviesync'));
+  assert.equal(defaultVlcBinary('linux', { PATH: '/nowhere' }).endsWith('/vlc'), true);
   assert.equal(vlcBinary('D:\\VLC\\vlc.exe', 'win32'), 'D:\\VLC\\vlc.exe');
   assert.equal(vlcBinary('D:\\VLC', 'win32'), join('D:\\VLC', 'vlc.exe'));
   assert.equal(defaultVlcBinary('win32', { ProgramFiles: 'Z:\\none' }), join('Z:\\none', 'VideoLAN', 'VLC', 'vlc.exe'));

@@ -1,0 +1,21 @@
+{
+  "appId": "app.moviesync.mobile",
+  "appName": "MovieSync",
+  "webDir": "www",
+  "backgroundColor": "#141414",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#141414",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
+}

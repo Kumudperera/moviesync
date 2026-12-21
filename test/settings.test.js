@@ -36,8 +36,27 @@ test('saved settings keep the secret encrypted and can be cleared', async (t) =>
   await assert.rejects(store.save({ ...connection, secret: 'short' }), /16–512/);
   await store.clear();
   assert.equal(await store.load(), null);
-  const insecure = new ConnectionStore({ file: store.file, safeStorage: { ...safeStorage, isEncryptionAvailable: () => false } });
+  const insecure = new ConnectionStore({ file: store.file, platform: 'win32', safeStorage: { ...safeStorage, isEncryptionAvailable: () => false } });
   await assert.rejects(insecure.save(connection), /securely/);
+});
+
+test('Linux without a keyring falls back to basic protection and remembers it', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'moviesync-settings-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  let basic = false;
+  const linuxStorage = { ...safeStorage, isEncryptionAvailable: () => basic, setUsePlainTextEncryption: (value) => { basic = value; } };
+  const store = new ConnectionStore({ file: join(folder, 'connection.json'), safeStorage: linuxStorage, platform: 'linux' });
+  await store.save(connection);
+  assert.equal(store.protection, 'basic');
+  assert.equal((await readFile(store.file, 'utf8')).includes(connection.secret), false);
+  basic = false;
+  const reopened = new ConnectionStore({ file: store.file, safeStorage: linuxStorage, platform: 'linux' });
+  assert.equal((await reopened.load()).secret, connection.secret);
+  assert.equal(reopened.protection, 'basic');
+  assert.equal(basic, true, 'Loading switches to basic protection before decrypting');
+  const keyring = new ConnectionStore({ file: join(folder, 'keyring.json'), safeStorage, platform: 'linux' });
+  await keyring.save(connection);
+  assert.equal(keyring.protection, 'system');
 });
 
 test('connection check accepts the right secret without creating a room', async (t) => {

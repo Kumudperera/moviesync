@@ -34,7 +34,8 @@ const vlcApp = process.env.MOVIESYNC_VLC_APP ? resolve(process.env.MOVIESYNC_VLC
 await access(join(vlcApp, 'Contents', 'MacOS', 'VLC'));
 await promisify(execFile)('/usr/bin/codesign', ['--verify', '--deep', '--strict', vlcApp]);
 const { stdout: architectures } = await promisify(execFile)('/usr/bin/lipo', ['-archs', join(vlcApp, 'Contents', 'MacOS', 'VLC')]);
-if (!architectures.trim().split(/\s+/).includes(arch)) throw new Error(`The bundled VLC must support ${arch}. Set MOVIESYNC_VLC_APP to a matching VLC.app.`);
+// lipo names Intel "x86_64"; electron-builder calls it "x64".
+if (!architectures.trim().split(/\s+/).includes(arch === 'x64' ? 'x86_64' : arch)) throw new Error(`The bundled VLC must support ${arch}. Set MOVIESYNC_VLC_APP to a matching VLC.app.`);
 const temporary = await mkdtemp(join(tmpdir(), 'moviesync-build-'));
 async function run(binary, args, env = process.env) {
   await new Promise((accept, reject) => {

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ws: wss: http: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="dark">
+  <title>MovieSync</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <nav class="navigation" aria-label="Main navigation">
+      <span class="wordmark">MOVIESYNC</span>
+      <button id="open-setup" type="button" class="profile"><span aria-hidden="true">▰</span> Connection</button>
+    </nav>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
+      <h2 id="setup-title">Connect to your movie night</h2>
+      <p class="setup-intro">Paste the invite code you were sent. If you run the server yourself, enter its details instead.</p>
+      <label class="field">Invite code<input id="invite" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="moviesync1.…"></label>
+      <p class="setup-or">or enter the details</p>
+      <div class="setup-grid">
+        <label class="field">Server address<input id="server" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="wss://moviesync.example.com"></label>
+        <label class="field">Room name<select id="room" disabled><option value="">Enter a server address first</option></select><span id="room-status" class="field-status" role="status"></span></label>
+        <label class="field">Room password<input id="secret" type="password" autocomplete="off"></label>
+      </div>
+      <p id="setup-status" class="setup-status" role="status"></p>
+      <div class="actions">
+        <button id="save-connection" type="button" class="primary">Connect</button>
+        <button id="copy-invite" type="button" class="secondary" hidden>Copy invite code</button>
+        <button id="close-setup" type="button" class="text-button" hidden>Cancel</button>
+        <button id="forget-connection" type="button" class="text-button" hidden>Forget this connection</button>
+      </div>
+    </section>
+    <section id="screen" class="screen" aria-label="Movie" hidden>
+      <video id="video" controls playsinline webkit-playsinline preload="auto"></video>
+    </section>
+    <header class="hero">
+      <div class="hero-art" aria-hidden="true"><div class="orbit"></div><div class="beam"></div></div>
+      <div class="hero-content">
+        <p class="eyebrow"><span class="brand-mark">M</span> <span id="hero-room-name">BETTER TOGETHER</span></p>
+        <p id="hero-connection-status" class="hero-connection-status" role="status" hidden>Successfully connected</p>
+        <h1 id="featured-title">Your next movie night.</h1>
+        <p id="featured-description" class="hero-description">Your favorite movies. Your favorite person. Pick something to watch and we’ll keep you in sync.</p>
+        <div class="actions">
+          <label id="choose" class="secondary file-button"><span aria-hidden="true">＋</span> <span id="choose-label">Choose movie</span><input id="file" type="file" accept="video/*,.mp4,.m4v,.mov,.mkv,.webm"></label>
+          <button id="join" type="button" class="primary" disabled><span aria-hidden="true">▶</span> Watch together</button>
+          <button id="leave" type="button" class="primary secondary" hidden>Leave movie night</button>
+        </div>
+        <p id="format-hint" class="hero-note">Same movie on both devices. One shared moment.</p>
+      </div>
+    </header>
+    <section class="together" aria-label="Movie night status">
+      <div id="status" class="status" role="status" data-phase="idle"><span class="dot"></span><span id="status-label">Ready when you are</span></div>
+      <p id="session-detail">Your movie plays right here in MovieSync.</p>
+      <p id="playback" hidden></p>
+    </section>
+    <div id="mismatch" class="notice" role="alert" hidden></div>
+    <footer><span>Your movie stays on your phone.</span><span id="version">MovieSync</span></footer>
+  </main>
+</body>
+</html>

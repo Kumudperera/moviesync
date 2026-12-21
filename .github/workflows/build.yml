@@ -1,0 +1,224 @@
+# Tests MovieSync on Windows, macOS and Linux, then builds and smoke-tests the
+# installers for each, plus the Android and iOS apps. A version tag (v1.2.3)
+# also creates a draft GitHub release with every installer attached; publish
+# it from the Releases page.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            command: npm run dist:win
+            files: |
+              dist/*.exe
+          - name: mac-arm64
+            os: macos-latest
+            command: npm run dist:mac
+            files: |
+              dist/*.dmg
+              dist/*.zip
+          - name: mac-x64
+            os: macos-latest
+            command: npm run dist:mac:intel
+            files: |
+              dist/*.dmg
+              dist/*.zip
+          - name: linux
+            os: ubuntu-latest
+            command: npm run dist:linux
+            files: |
+              dist/*.AppImage
+              dist/*.deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build installer
+        run: ${{ matrix.command }}
+
+      # Open the packaged app and run the connection-setup checks against it.
+      - name: Smoke-test packaged app (Windows)
+        if: matrix.name == 'windows'
+        shell: bash
+        run: MOVIESYNC_APP_BINARY="$PWD/dist/win-unpacked/MovieSync.exe" npm run test:desktop
+      - name: Smoke-test packaged app (macOS, Apple Silicon)
+        if: matrix.name == 'mac-arm64'
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          ditto -x -k dist/MovieSync-*-arm64.zip "$RUNNER_TEMP/app"
+          MOVIESYNC_APP_BINARY="$RUNNER_TEMP/app/MovieSync.app/Contents/MacOS/MovieSync" npm run test:desktop
+      - name: Smoke-test packaged app and playback (Linux)
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends vlc ffmpeg xvfb
+          # Electron's sandbox helper must be owned by root, as the .deb installs it.
+          sudo chown root:root dist/linux-unpacked/chrome-sandbox
+          sudo chmod 4755 dist/linux-unpacked/chrome-sandbox
+          export MOVIESYNC_APP_BINARY="$PWD/dist/linux-unpacked/moviesync"
+          xvfb-run -a npm run test:desktop
+          xvfb-run -a npm run test:desktop:vlc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MovieSync-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Build (android)
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm ci
+        working-directory: mobile
+
+      # Two browser tabs stand in for two phones: setup, invite codes and synced
+      # playback through a local relay, using the app's real screens.
+      - name: Smoke-test the app's screens
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          npm run test:mobile
+
+      - name: Build APK
+        working-directory: mobile
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          MOVIESYNC_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MOVIESYNC_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MOVIESYNC_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          npm run build
+          npx cap sync android
+          version=$(node -p "require('./package.json').version")
+          mkdir -p ../dist
+          # With a signing key in the repository's secrets, build a release APK
+          # that installs over earlier versions. Without one, a debug APK.
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            export MOVIESYNC_ANDROID_KEYSTORE="$RUNNER_TEMP/moviesync.keystore"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$MOVIESYNC_ANDROID_KEYSTORE"
+            (cd android && chmod +x gradlew && ./gradlew --no-daemon assembleRelease)
+            cp android/app/build/outputs/apk/release/app-release.apk "../dist/MovieSync-$version-android.apk"
+          else
+            (cd android && chmod +x gradlew && ./gradlew --no-daemon assembleDebug)
+            cp android/app/build/outputs/apk/debug/app-debug.apk "../dist/MovieSync-$version-android-debug.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MovieSync-android
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: Build (ios)
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+        working-directory: mobile
+      # An unsigned build for iPhone and iPad. Installing it needs signing with
+      # your Apple ID (for example with Sideloadly or AltStore), or a build from
+      # Xcode with your own team; see the README.
+      - name: Build unsigned IPA
+        working-directory: mobile
+        run: |
+          npm run build
+          npx cap sync ios
+          version=$(node -p "require('./package.json').version")
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" ../dist
+          cp -R "$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/MovieSync-$version-ios-unsigned.ipa" Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MovieSync-ios
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" installers/* \
+            --repo "$GITHUB_REPOSITORY" --draft --generate-notes \
+            --title "MovieSync ${GITHUB_REF_NAME#v}"

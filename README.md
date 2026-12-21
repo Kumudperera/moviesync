@@ -1,14 +1,14 @@
 # MovieSync
 
-MovieSync lets two people watch the same movie on their Macs or Windows PCs, with play, pause, and seeking kept in sync. Each person has their own copy of the movie. MovieSync does not stream or upload the video.
+MovieSync lets two people watch the same movie on their Macs, Windows PCs, Linux computers, Android phones, iPhones or iPads, with play, pause, and seeking kept in sync. Each person has their own copy of the movie. MovieSync does not stream or upload the video.
 
-To host it yourself, you run a small server, then each viewer installs the MovieSync app and connects it to your server with an invite code. The server passes playback updates between the two viewers. VLC is included in the app, so viewers only need MovieSync and their movie file.
+To host it yourself, you run a small server, then each viewer installs the MovieSync app and connects it to your server with an invite code. The server passes playback updates between the two viewers. VLC is included in the desktop app, so viewers only need MovieSync and their movie file. The phone app plays movies with the phone's own player.
 
 This guide takes you from a fresh checkout to your first movie night.
 
 ## What you need
 
-- **A computer to build the app**, with Node.js 22.9 or newer, npm, and Git installed. Build the Mac app on a Mac (macOS 13 Ventura or newer; separate builds for Apple Silicon and Intel) and the Windows app on Windows 10 or 11 (64-bit).
+- **A computer to build the app**, with Node.js 22.9 or newer, npm, and Git installed. Build the Mac app on a Mac (macOS 13 Ventura or newer; separate builds for Apple Silicon and Intel) the Windows app on Windows 10 or 11 (64-bit), and the Linux app on Linux. Or let GitHub build all of them for you, as described in step 4.
 - **Somewhere to run the server.** A Linux server with Docker or Node.js 22+ works, as does a hosting service such as Railway. The server does not need macOS.
 - **A domain with HTTPS** if people will connect from different computers. Your hosting provider can supply this, or you can use your own domain and a reverse proxy, as described below.
 - **The same movie file on both computers.** Different releases can have different timings, even when they are the same film.
@@ -140,6 +140,16 @@ room-management commands, and server deployment instructions.
 
 ## 4. Build the app
 
+### The easy way: let GitHub build every installer
+
+This repository includes a GitHub Actions workflow (`.github/workflows/build.yml`). On every push and pull request, GitHub tests MovieSync on Windows, macOS and Linux, builds the installers and the Android and iOS apps, and checks that each packaged desktop app opens and connects. You don't need a Mac or a Linux computer.
+
+- **Download a build:** open the **Actions** tab, choose a run of **Build**, and download the installers under **Artifacts**. They are kept for 14 days.
+- **Publish a release:** push a version tag, for example `git tag v0.3.0` then `git push origin v0.3.0`. GitHub builds everything and creates a **draft** release with all the installers attached. Check it on the **Releases** page, then click **Publish**.
+- **On a fork**, GitHub turns Actions off until you enable them in the fork's **Actions** tab.
+
+### Building on your own computer
+
 The app contains no server address or secret, so one installer works for everyone and you can share it openly.
 
 **Windows** (on Windows 10 or 11):
@@ -159,9 +169,47 @@ npm run dist:mac:intel
 
 Your installer and a ZIP archive appear in `dist/`. For version 0.2.0, the Apple Silicon installer is `MovieSync-0.2.0-arm64.dmg`; the Intel installer ends in `-x64.dmg`. Open the DMG and drag **MovieSync** into **Applications**. These builds use local ad hoc signing and are not Apple-notarized. If macOS blocks the app, follow [INSTALLATION.md](INSTALLATION.md).
 
-Each build downloads VLC from VideoLAN, checks its checksum and signature, and includes it in the app. Allow a few minutes for the first build.
+**Linux** (64-bit):
 
-A Mac and a Windows PC can watch together.
+```sh
+npm run dist:linux
+```
+
+This makes `MovieSync-0.2.0-x86_64.AppImage`, which runs on most distributions, and `MovieSync-0.2.0-amd64.deb` for Ubuntu and Debian (`sudo apt install ./MovieSync-0.2.0-amd64.deb`). The Linux app uses the system's VLC instead of bundling one: the `.deb` installs it automatically; with the AppImage, install it yourself (for example `sudo apt install vlc`). Movies go in `~/Videos/moviesync`.
+
+The Mac and Windows builds download VLC from VideoLAN, check its checksum and signature, and include it in the app. Allow a few minutes for the first build.
+
+Macs, Windows PCs, Linux computers and phones can all watch together.
+
+### Phones and tablets (Android and iOS)
+
+The phone app is in `mobile/`. It uses the same server, invite codes and sync as the desktop app, so a phone can watch with a computer or another phone.
+
+The easiest way to get it is from GitHub Actions (see above): the **MovieSync-android** artifact holds an APK, and **MovieSync-ios** holds an unsigned IPA.
+
+**Android:** copy the APK to the phone and open it. Android asks you to allow installs from that app (for example Files or Chrome) the first time. Without a signing key, GitHub makes a *debug* APK, and each build has a different key. Uninstall the old version before installing a newer one. To get updates that install over each other, create a key once:
+
+```sh
+keytool -genkeypair -v -keystore moviesync.keystore -alias moviesync -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then add four repository secrets under **Settings → Secrets and variables → Actions**: `ANDROID_KEYSTORE_BASE64` (the keystore file in base64, for example `base64 -w0 moviesync.keystore`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`moviesync`) and `ANDROID_KEY_PASSWORD`. Keep the keystore file safe and out of the repository: a lost key means users must uninstall and reinstall.
+
+**iPhone and iPad:** Apple only installs signed apps. Either sign the unsigned IPA with your Apple ID using a sideloading tool such as Sideloadly or AltStore, or build it from Xcode on a Mac (below) with your own team. With a free Apple ID the app works for 7 days before it needs signing again. A paid Apple Developer account removes that limit and allows TestFlight.
+
+To build the phone app yourself, install its packages first:
+
+```sh
+cd mobile
+npm ci
+```
+
+- **Android** (Android Studio, or the Android SDK with JDK 21): `npm run dist:android` makes `android/app/build/outputs/apk/debug/app-debug.apk`. `npm run android` opens the project in Android Studio instead, to run it on a phone or emulator.
+- **iOS** (a Mac with Xcode 15 or newer): `npm run ios` opens the project in Xcode. Choose your team under **Signing & Capabilities**, connect your iPhone, and click **Run**.
+
+Each time you change the screens in `mobile/web/` or the shared code in `src/`, run `npm run sync` in `mobile/` to copy it into both projects.
+
+**What phones play:** the phone's own player opens the movie, so the formats depend on the phone. iPhone and iPad play MP4, MOV and M4V files (H.264 or HEVC). Android plays MP4, and most MKV and WebM files too. Both viewers still need the same release, so if one of you watches on an iPhone, use an MP4 copy on both devices.
 
 <details>
 <summary>Builds with a prefilled server address</summary>
@@ -179,15 +227,17 @@ The first time MovieSync opens, it asks how to connect.
 
 Both viewers must use the same room, and each room holds two people. Room names can contain 1–64 letters, numbers, underscores, or hyphens.
 
-The secret is stored encrypted by the operating system and is never shown again. To change the connection later, click **Connection**. If you change the server's secret, send a new invite code.
+On phones, tap **Connection** at the top of the screen. On a computer, the secret is stored encrypted by the operating system and is never shown again. The phone app remembers only the server address and never stores a room password. To change the connection later, click **Connection**. If you change the server's secret, send a new invite code.
 
 ## 6. Start a movie night
 
-1. Open MovieSync and click **Add movies**. This opens your MovieSync movie folder: `~/Movies/moviesync` on a Mac, `Videos\moviesync` on Windows.
+1. Open MovieSync and click **Add movies**. This opens your MovieSync movie folder: `~/Movies/moviesync` on a Mac, `Videos\moviesync` on Windows, `~/Videos/moviesync` on Linux.
 2. Put your movie in that folder. Your partner should put the same file in their folder.
 3. Select the movie and click **Watch together** on both computers.
 4. Wait for **You’re both here**, then use VLC's play, pause, and seek controls normally.
 5. Click **Leave movie night** when you are done. Quitting MovieSync also closes its player.
+
+**On a phone:** tap **Choose movie** and pick the file. On an iPhone, choose **Browse** (or **Choose File**) to use the original file: copies from the photo library can be compressed into a different file. Then tap **Watch together**. The movie plays inside MovieSync. Use its play, pause, and seek controls, or rotate the phone and go full screen. The screen stays on while you watch. Keep MovieSync open while you watch: phones pause the movie in apps you switch away from. When you come back, MovieSync reconnects and brings you back in sync.
 
 Movies can be in subfolders of the movie folder. The app remembers your last selection and refreshes the list when you switch back to it. If it warns that the file size or duration differs, check that both of you have the same release.
 
@@ -203,6 +253,8 @@ Movies can be in subfolders of the movie folder. The app remembers your last sel
 | Only one viewer joins | Check that both apps use the same server, room, and secret, and that nobody else is already in the room. |
 | macOS will not open the app | Follow [INSTALLATION.md](INSTALLATION.md). |
 | Windows SmartScreen blocks the installer | Click **More info**, then **Run anyway**. The build isn't code-signed. |
+| "This phone can’t play that movie file" | iPhone and iPad play MP4, MOV and M4V. Use an MP4 copy of the same release on both devices. |
+| Android won't install a newer APK | Debug builds each have their own key. Uninstall MovieSync first, or set up a signing key as described in step 4. |
 
 ## Run from source or work on the app
 
