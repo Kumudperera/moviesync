@@ -1,4 +1,4 @@
-import { createPlayerView, clock } from './player-view.js';
+import { createPlayerView, clock } from './src/player-view.js';
 
 const api = window.moviesync;
 const $ = (id) => document.getElementById(id);

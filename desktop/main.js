@@ -82,7 +82,7 @@ async function boot() {
   session = new DesktopSession({ emit: broadcast, connection: null,
     open: (file, options) => openMovie(file, { ...options, bridge, source: publishMovie }) });
   const resources = new Map([['/index.html', 'index.html'], ['/styles.css', 'styles.css'], ['/renderer.js', 'renderer.js'], ['/icon.svg', 'icon.svg'],
-    ['/player-view.js', 'player-view.js'], ['/src/video-player.js', '../src/video-player.js']]);
+    ...['player-view.js', 'player.css', 'video-player.js'].map((name) => [`/src/${name}`, `../src/${name}`])]);
   protocol.handle('moviesync', async (request) => {
     const url = new URL(request.url);
     const [, area, id, track] = url.pathname.split('/');

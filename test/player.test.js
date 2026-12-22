@@ -4,7 +4,8 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseRange, serveFile, hasAudioTrack } from '../desktop/media.js';
-import { findSubtitles, toVtt } from '../desktop/subtitles.js';
+import { findSubtitles } from '../desktop/subtitles.js';
+import { toVtt } from '../src/subtitles.js';
 import { PlayerBridge, openMovie } from '../desktop/app-player.js';
 import { SyncEngine } from '../src/sync.js';
 

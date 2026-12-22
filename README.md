@@ -205,7 +205,7 @@ npm ci
 - **Android** (Android Studio, or the Android SDK with JDK 21): `npm run dist:android` makes `android/app/build/outputs/apk/debug/app-debug.apk`. `npm run android` opens the project in Android Studio instead, to run it on a phone or emulator.
 - **iOS** (a Mac with Xcode 15 or newer): `npm run ios` opens the project in Xcode. Choose your team under **Signing & Capabilities**, connect your iPhone, and click **Run**.
 
-Each time you change the screens in `mobile/web/` or the shared code in `src/`, run `npm run sync` in `mobile/` to copy it into both projects.
+The player is the same on phones and computers: `src/player-view.js` and `src/player.css`. Each time you change the screens in `mobile/web/` or the shared code in `src/`, run `npm run sync` in `mobile/` to copy it into both projects.
 
 **What phones play:** the phone's own player opens the movie, so the formats depend on the phone. iPhone and iPad play MP4, MOV and M4V files (H.264 or HEVC). Android plays MP4, and most MKV and WebM files too. Both viewers still need the same release, so if one of you watches on an iPhone, use an MP4 copy on both devices.
 
@@ -235,15 +235,20 @@ On phones, tap **Connection** at the top of the screen. On a computer, the secre
 4. The movie opens inside MovieSync, paused. Wait for **You’re both here**, then play, pause and seek as you like: your partner's copy follows.
 5. Click the arrow at the top left (or **Leave movie night**) when you are done.
 
-**Watching alone:** on a computer, select a movie and click **Watch alone** to play it right away. This needs no server, invite code or partner, and nothing is shared.
+**Watching alone:** choose a movie and press **Watch alone** to play it right away, on a computer or a phone. This needs no server, invite code or partner, and nothing is shared.
 
 **Player controls:** move the mouse to show them. Point at the timeline to preview a scene. Keyboard: Space plays and pauses, ← and → skip 10 seconds, ↑ and ↓ change the volume, M mutes, F is full screen, and C turns subtitles on or off. Volume, audio language and subtitles are yours alone and aren't shared.
 
-**Subtitles:** put an `.srt` or `.vtt` file next to the movie with the same name, such as `Movie.srt` or `Movie.en.srt`. Subtitles stored *inside* the movie file aren't shown.
+**Subtitles:** put an `.srt` or `.vtt` file next to the movie with the same name, such as `Movie.srt` or `Movie.en.srt`. Subtitles stored *inside* the movie file aren't shown. On a phone, you pick the subtitle file instead (see below).
 
 **What plays:** most MP4, MKV, MOV and WebM files, with H.264, HEVC, VP9 or AV1 video and AAC, MP3, Opus or FLAC sound. HEVC depends on the computer's graphics hardware. AVI and WMV files, and movies whose sound is only Dolby (AC3) or DTS, don't play; MovieSync tells you when that's the reason. To convert a movie's sound without touching the picture, use `ffmpeg -i movie.mkv -map 0:v:0 -map 0:a -c:v copy -c:a aac movie-aac.mkv`, and give your partner the converted file.
 
-**On a phone:** tap **Choose movie** and pick the file. On an iPhone, choose **Browse** (or **Choose File**) to use the original file: copies from the photo library can be compressed into a different file. Then tap **Watch together**. The movie plays inside MovieSync. Use its play, pause, and seek controls, or rotate the phone and go full screen. The screen stays on while you watch. Keep MovieSync open while you watch: phones pause the movie in apps you switch away from. When you come back, MovieSync reconnects and brings you back in sync.
+**On a phone:** tap **Choose movie** and pick the file. On an iPhone, choose **Browse** (or **Choose File**) to use the original file: copies from the photo library can be compressed into a different file. Then tap **Watch together** or **Watch alone**. The movie fills the screen; turn the phone on its side for a bigger picture. The screen stays on while you watch. Keep MovieSync open while you watch: phones pause the movie in apps you switch away from. When you come back, MovieSync reconnects and brings you back in sync.
+
+- Tap the movie to show or hide the controls. Double-tap the left or right side to skip 10 seconds, and keep tapping to skip further.
+- To use subtitles, tap **Add subtitles** before you start, or the speech bubble while watching, and pick an `.srt` or `.vtt` file.
+- The speech bubble also lists the movie's audio languages on iPhone and iPad. Android always plays the movie's main audio track.
+- With a keyboard connected, the shortcuts above work too. F does nothing, because the movie already fills the screen.
 
 Movies can be in subfolders of the movie folder. The app remembers your last selection and refreshes the list when you switch back to it. If it warns that the file size or duration differs, check that both of you have the same release.
 

@@ -1,6 +1,6 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import { runAgent } from '../src/agent.js';
 import { resolveMovieFile } from '../src/movies.js';
+import { playAlone } from '../src/solo.js';
 import { validateConnection } from './config.js';
 import { UNSUPPORTED, UNSUPPORTED_SOUND } from './app-player.js';
 
@@ -42,7 +42,10 @@ export class DesktopSession {
       record.close = close;
       if (signal.aborted) return;
       this.update({ opened: true });
-      if (record.solo) { await this.playAlone(player, signal); return; }
+      if (record.solo) {
+        await playAlone({ player, signal, onStart: () => this.update({ phase: 'solo' }), onPlayback: (playback) => this.update({ playback }) });
+        return;
+      }
       await this.agent({ url: config.server, room: config.room, secret: config.secret, player, media, signal,
         log: (message) => {
           if (message.startsWith('Shared ') || message.startsWith('Synced:')) this.update({ activity: message });
@@ -67,16 +70,6 @@ export class DesktopSession {
         this.active = null;
         if (this.state.phase !== 'error') this.update({ phase: 'idle', peers: 0, playback: null });
       }
-    }
-  }
-  async playAlone(player, signal) {
-    await player.play();
-    this.update({ phase: 'solo' });
-    while (!signal.aborted) {
-      // One missed answer isn't a reason to close the movie.
-      const status = await player.status().catch(() => null);
-      if (status && !signal.aborted) this.update({ playback: { playing: status.playing, position: status.position, duration: status.duration } });
-      await delay(500, undefined, { signal }).catch(() => {});
     }
   }
   async stop() {

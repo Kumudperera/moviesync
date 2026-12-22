@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>MovieSync</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="src/player.css">
   <script type="module" src="renderer.js"></script>
 </head>
 <body>
@@ -61,40 +62,6 @@
     <div id="mismatch" class="notice" role="alert" hidden></div>
     <footer><span>Your movies stay on your Mac.</span><span id="version">MovieSync</span></footer>
   </main>
-  <section id="player" class="player" aria-label="Movie player" tabindex="-1" hidden>
-    <video id="video" playsinline></video>
-    <div id="player-spinner" class="player-spinner" hidden></div>
-    <div id="player-flash" class="player-flash" aria-hidden="true"></div>
-    <div class="player-top">
-      <button id="player-leave" type="button" aria-label="Leave movie night" title="Leave movie night"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
-      <div id="player-status" class="status" role="status" data-phase="idle"><span class="dot"></span><span id="player-status-label"></span></div>
-    </div>
-    <div id="player-warning" class="notice player-warning" role="alert" hidden></div>
-    <div class="player-bottom">
-      <div class="player-timeline">
-        <div class="player-track">
-          <div id="preview" class="player-preview" hidden><video id="preview-video" muted playsinline preload="metadata"></video><span id="preview-time"></span></div>
-          <input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek">
-        </div>
-        <span id="remaining"></span>
-      </div>
-      <div class="player-buttons">
-        <button id="play" type="button" aria-label="Play"><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
-        <button id="back" type="button" aria-label="Back 10 seconds" title="Back 10 seconds" class="skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L6.5 5.5 12 10V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg><span aria-hidden="true">10</span></button>
-        <button id="forward" type="button" aria-label="Forward 10 seconds" title="Forward 10 seconds" class="skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1l5.5 4.5L12 10V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></svg><span aria-hidden="true">10</span></button>
-        <div class="player-volume">
-          <button id="mute" type="button" aria-label="Mute"><svg class="icon-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zM16.5 12A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zM21 9.4 19.6 8 17 10.6 14.4 8 13 9.4l2.6 2.6L13 14.6l1.4 1.4 2.6-2.6 2.6 2.6 1.4-1.4-2.6-2.6z"/></svg></button>
-          <input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
-        </div>
-        <span id="player-title" class="player-title"></span>
-        <button id="tracks" type="button" aria-label="Audio and subtitles" title="Audio and subtitles" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3v4l-5-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 6v2h4v-2zm6 0v2h8v-2zm-6 3v2h8v-2zm10 0v2h4v-2z"/></svg></button>
-        <button id="fullscreen" type="button" aria-label="Full screen" title="Full screen"><svg class="icon-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg><svg class="icon-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z"/></svg></button>
-      </div>
-      <div id="tracks-menu" class="tracks-menu" hidden>
-        <div><h3>Audio</h3><div id="audio-options" role="menu" aria-label="Audio"></div></div>
-        <div><h3>Subtitles</h3><div id="subtitle-options" role="menu" aria-label="Subtitles"></div><p id="subtitle-hint">To add subtitles, put an .srt file with the movie’s name next to it.</p></div>
-      </div>
-    </div>
-  </section>
+  <section id="player" class="player" aria-label="Movie player" tabindex="-1" hidden></section>
 </body>
 </html>
