@@ -5,7 +5,7 @@ import { KeepAwake } from '@capacitor-community/keep-awake';
 import { decodeInvite, encodeInvite, validateConnection } from '../../src/connection.js';
 import { testConnection } from './agent.js';
 import { fetchJson, listRooms } from './rooms.js';
-import { VideoPlayer } from './player.js';
+import { VideoPlayer } from '../../src/video-player.js';
 import { MobileSession } from './session.js';
 import { ConnectionStore } from './store.js';
 

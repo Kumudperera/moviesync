@@ -6,7 +6,7 @@ const readableError = (message) => ({
   'Try again shortly': 'Movie night is busy. Please try again shortly.',
   'Room already has two viewers': 'Two people are already watching in this room. Close the other session and try again.',
   'Server is full': 'Movie night is busy. Please try again shortly.',
-  'This phone can’t play that movie file.': 'This phone can’t play that movie file. Try an MP4 or MOV copy of the same release on both devices.',
+  'This device can’t play that movie file.': 'This phone can’t play that movie file. Try an MP4 or MOV copy of the same release on both devices.',
   'The movie took too long to open.': 'The movie took too long to open. Please try again.',
 }[message] || 'Could not open your movie. Please try again or choose another file.');
 

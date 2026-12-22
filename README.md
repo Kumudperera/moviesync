@@ -2,7 +2,7 @@
 
 MovieSync lets two people watch the same movie on their Macs, Windows PCs, Linux computers, Android phones, iPhones or iPads, with play, pause, and seeking kept in sync. Each person has their own copy of the movie. MovieSync does not stream or upload the video.
 
-To host it yourself, you run a small server, then each viewer installs the MovieSync app and connects it to your server with an invite code. The server passes playback updates between the two viewers. VLC is included in the desktop app, so viewers only need MovieSync and their movie file. The phone app plays movies with the phone's own player.
+To host it yourself, you run a small server, then each viewer installs the MovieSync app and connects it to your server with an invite code. The server passes playback updates between the two viewers. The movie plays inside MovieSync. Viewers only need MovieSync and their movie file.
 
 This guide takes you from a fresh checkout to your first movie night.
 
@@ -13,7 +13,7 @@ This guide takes you from a fresh checkout to your first movie night.
 - **A domain with HTTPS** if people will connect from different computers. Your hosting provider can supply this, or you can use your own domain and a reverse proxy, as described below.
 - **The same movie file on both computers.** Different releases can have different timings, even when they are the same film.
 
-You do not need a database, shared movie storage, or a separate VLC installation for the packaged app. The first build needs internet access to download dependencies and VLC.
+You do not need a database, shared movie storage, or a separate video player. The first build needs internet access to download dependencies.
 
 ## 1. Get the source code
 
@@ -175,9 +175,7 @@ Your installer and a ZIP archive appear in `dist/`. For version 0.2.0, the Apple
 npm run dist:linux
 ```
 
-This makes `MovieSync-0.2.0-x86_64.AppImage`, which runs on most distributions, and `MovieSync-0.2.0-amd64.deb` for Ubuntu and Debian (`sudo apt install ./MovieSync-0.2.0-amd64.deb`). The Linux app uses the system's VLC instead of bundling one: the `.deb` installs it automatically; with the AppImage, install it yourself (for example `sudo apt install vlc`). Movies go in `~/Videos/moviesync`.
-
-The Mac and Windows builds download VLC from VideoLAN, check its checksum and signature, and include it in the app. Allow a few minutes for the first build.
+This makes `MovieSync-0.2.0-x86_64.AppImage`, which runs on most distributions, and `MovieSync-0.2.0-amd64.deb` for Ubuntu and Debian (`sudo apt install ./MovieSync-0.2.0-amd64.deb`). Movies go in `~/Videos/moviesync`.
 
 Macs, Windows PCs, Linux computers and phones can all watch together.
 
@@ -234,8 +232,16 @@ On phones, tap **Connection** at the top of the screen. On a computer, the secre
 1. Open MovieSync and click **Add movies**. This opens your MovieSync movie folder: `~/Movies/moviesync` on a Mac, `Videos\moviesync` on Windows, `~/Videos/moviesync` on Linux.
 2. Put your movie in that folder. Your partner should put the same file in their folder.
 3. Select the movie and click **Watch together** on both computers.
-4. Wait for **You’re both here**, then use VLC's play, pause, and seek controls normally.
-5. Click **Leave movie night** when you are done. Quitting MovieSync also closes its player.
+4. The movie opens inside MovieSync, paused. Wait for **You’re both here**, then play, pause and seek as you like: your partner's copy follows.
+5. Click the arrow at the top left (or **Leave movie night**) when you are done.
+
+**Watching alone:** on a computer, select a movie and click **Watch alone** to play it right away. This needs no server, invite code or partner, and nothing is shared.
+
+**Player controls:** move the mouse to show them. Point at the timeline to preview a scene. Keyboard: Space plays and pauses, ← and → skip 10 seconds, ↑ and ↓ change the volume, M mutes, F is full screen, and C turns subtitles on or off. Volume, audio language and subtitles are yours alone and aren't shared.
+
+**Subtitles:** put an `.srt` or `.vtt` file next to the movie with the same name, such as `Movie.srt` or `Movie.en.srt`. Subtitles stored *inside* the movie file aren't shown.
+
+**What plays:** most MP4, MKV, MOV and WebM files, with H.264, HEVC, VP9 or AV1 video and AAC, MP3, Opus or FLAC sound. HEVC depends on the computer's graphics hardware. AVI and WMV files, and movies whose sound is only Dolby (AC3) or DTS, don't play; MovieSync tells you when that's the reason. To convert a movie's sound without touching the picture, use `ffmpeg -i movie.mkv -map 0:v:0 -map 0:a -c:v copy -c:a aac movie-aac.mkv`, and give your partner the converted file.
 
 **On a phone:** tap **Choose movie** and pick the file. On an iPhone, choose **Browse** (or **Choose File**) to use the original file: copies from the photo library can be compressed into a different file. Then tap **Watch together**. The movie plays inside MovieSync. Use its play, pause, and seek controls, or rotate the phone and go full screen. The screen stays on while you watch. Keep MovieSync open while you watch: phones pause the movie in apps you switch away from. When you come back, MovieSync reconnects and brings you back in sync.
 
@@ -249,7 +255,8 @@ Movies can be in subfolders of the movie folder. The app remembers your last sel
 | The public health check fails | Check the server logs, domain, HTTPS certificate, and proxy settings. Confirm that the local health check works first. |
 | "Couldn’t reach the server" when connecting | Check the address starts with `wss://` and the health check works. Make sure the proxy forwards WebSocket upgrades at `/ws`. |
 | "The server rejected this secret" | The secret must match the server's `ROOM_SECRET` exactly. Ask for a new invite code. |
-| Watch is unavailable | Click **Connection** and connect first. When running from source, VLC must also be installed. |
+| Watch is unavailable | Click **Connection** and connect first, then choose a movie. |
+| "MovieSync can’t play this movie’s format" or "sound" | See **What plays** in step 6. Use an MP4 copy (H.264 video, AAC sound), the same one on both devices. |
 | Only one viewer joins | Check that both apps use the same server, room, and secret, and that nobody else is already in the room. |
 | macOS will not open the app | Follow [INSTALLATION.md](INSTALLATION.md). |
 | Windows SmartScreen blocks the installer | Click **More info**, then **Run anyway**. The build isn't code-signed. |
@@ -260,21 +267,20 @@ Movies can be in subfolders of the movie folder. The app remembers your last sel
 
 For a local setup, run the server on your computer using the Node.js instructions above. When the app asks, connect to `ws://localhost:3000` with the same secret as your local `.env`. Alternatively, put those values in `client.config.json` (copy `client.config.example.json`); running from source uses only its server address to prefill setup. Room credentials in older configuration files are ignored.
 
-Install VLC at `/Applications/VLC.app`, then open another terminal in the project folder and run:
+Open another terminal in the project folder and run:
 
 ```sh
 npm run desktop
 ```
 
-Running from source uses the separate VLC installation. Packaged builds include their own copy. A localhost address only works on the machine running the server; use your public `wss://` address for watching across two computers.
+A localhost address only works on the machine running the server; use your public `wss://` address for watching across two computers.
 
 ### Running from source on Windows
 
-The desktop app and the `npm run watch` command also run from source on Windows 10 and 11.
+The desktop app also runs from source on Windows 10 and 11.
 
-1. Install [VLC](https://www.videolan.org/vlc/) with its standard installer. MovieSync looks for it in `C:\Program Files\VideoLAN\VLC`. If it is somewhere else, set `MOVIESYNC_VLC_APP` to its `vlc.exe` or to the folder that contains it.
-2. In PowerShell, from the project folder, run `npm ci`.
-3. Run `npm run desktop` and connect as described in step 5. **Add movies** opens your `Videos\moviesync` folder in File Explorer, which is where Windows keeps the movie library. Macs use `~/Movies/moviesync`.
+1. In PowerShell, from the project folder, run `npm ci`.
+2. Run `npm run desktop` and connect as described in step 5. **Add movies** opens your `Videos\moviesync` folder in File Explorer, which is where Windows keeps the movie library. Macs use `~/Movies/moviesync`.
 
 The symlink checks in `npm test` are skipped on Windows unless Developer Mode is on, because Windows normally doesn't let regular users create symlinks.
 
@@ -286,11 +292,9 @@ Useful checks when changing the code:
 npm test
 npm run check
 npm run test:desktop
-npm run test:desktop:vlc
+npm run test:desktop:player
 ```
 
-The desktop playback check requires VLC and `ffmpeg`. It creates a temporary test movie, opens two players, checks synchronization, and removes the movie afterward. It does not open your existing movies. Screenshots go into the ignored `artifacts/` folder.
+The player check requires `ffmpeg`. It creates temporary test movies, checks playback and synchronization with a simulated partner, and removes the movies afterward. It does not open your existing movies. It goes full screen for a moment. Screenshots go into the ignored `artifacts/` folder.
 
-For custom builds, `MOVIESYNC_CLIENT_CONFIG` selects a different configuration file, `MOVIESYNC_VLC_APP` selects the VLC used when running from source or packaging for Mac, and `MOVIESYNC_VLC_DIR` selects the Windows VLC folder to package. Installed apps always use their bundled VLC.
-
-VLC's notices, license text, and source links are included with the app. If you redistribute a build, review [the VLC notices](desktop/third-party/VLC-NOTICES.txt) for the matching source and license requirements.
+For custom builds, `MOVIESYNC_CLIENT_CONFIG` selects a different configuration file.

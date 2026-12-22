@@ -9,7 +9,7 @@ import { editRooms, initializeRooms, passwordRecord } from '../src/rooms.js';
 import { decodeInvite, encodeInvite } from '../src/connection.js';
 import { runAgent, testConnection } from '../mobile/web/agent.js';
 import { runAgent as runDesktopAgent } from '../src/agent.js';
-import { VideoPlayer } from '../mobile/web/player.js';
+import { VideoPlayer } from '../src/video-player.js';
 import { MobileSession } from '../mobile/web/session.js';
 import { ConnectionStore } from '../mobile/web/store.js';
 import { listRooms } from '../mobile/web/rooms.js';
@@ -140,7 +140,7 @@ test('a phone and a computer can share a room', async (t) => {
   const controller = new AbortController();
   t.after(() => controller.abort());
   const phone = new VideoPlayer(new FakeVideo(600));
-  const computer = new VideoPlayer(new FakeVideo(600)); // Stands in for VLC on the desktop.
+  const computer = new VideoPlayer(new FakeVideo(600));
   const media = await phone.open('blob:movie', { size: 1000 });
   await computer.open('blob:movie', { size: 1000 });
   const peers = [];
